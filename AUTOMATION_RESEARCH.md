@@ -69,3 +69,29 @@ For the next verbal correction on the same sequence, start from the first
 pass's masks with `--mask-source out\knight-walk-correction`, edit one of those
 masks, and write a new `--out` directory. This carries all earlier corrections
 forward instead of resetting to the rough draft.
+
+## First authored correction
+
+`keyframes/knight-walk-facing2.json` excludes the Knight's **bare horse face**
+from team colour while leaving its neck covering coloured. This is an authored
+keyframe edit, not the earlier synthetic workflow test. Generate the edited
+keyframe, propagate it directly to the 16 matching walking phases, and make
+an enlarged review animation:
+
+```powershell
+.\.venv\Scripts\python.exe tools\apply_keyframe_edits.py keyframes\knight-walk-facing2.json
+.\.venv\Scripts\python.exe tools\propagate_correction.py `
+  --anchor body_knight-2 --corrected out\keyframe-corrections\body_knight-2.png `
+  --mode direct --out out\review-knight-walk-face-direct
+.\.venv\Scripts\python.exe tools\make_correction_animation.py `
+  --unit knight --facing 2 --crop 96 57 138 106 `
+  --revised out\review-knight-walk-face-direct `
+  --out out\review-knight-walk-face-direct\horse-face-before-after.gif
+```
+
+The direct transfer removed about 485–510 mask pixels per phase and kept the
+native crosses unchanged. Sequential optical flow visibly drifted near the
+eye by the last frame, so `direct` is the default. The enlarged four-phase
+sheet is `out/review-knight-walk-face-direct/horse-face-before-after-contact.png`.
+The correction still needs the user's visual judgment before other facings or
+actions inherit its design.

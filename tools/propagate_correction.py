@@ -81,6 +81,8 @@ def main() -> None:
     parser.add_argument("--start", type=int, default=0,
                         help="First sprite index of an eight-facing animation block")
     parser.add_argument("--phases", type=int, default=16)
+    parser.add_argument("--mode", choices=("direct", "sequential"), default="direct",
+                        help="Map each frame from the anchor or from its neighbour")
     parser.add_argument("--out", type=Path, default=Path("out/correction-propagation"))
     args = parser.parse_args()
     pivots = json.loads((args.source / "pivots.json").read_text(encoding="utf-8"))
@@ -108,17 +110,26 @@ def main() -> None:
     if not add.any() and not remove.any():
         raise ValueError("The corrected mask is identical to the draft mask")
     changes = {anchor_pos: (add, remove)}
-    for direction in (1, -1):
-        source_pos = anchor_pos
-        while 0 <= source_pos + direction < len(frames):
-            target_pos = source_pos + direction
-            source_add, source_remove = changes[source_pos]
-            target_add = warp(source_add, frames[target_pos]["gray"],
-                              frames[source_pos]["gray"])
-            target_remove = warp(source_remove, frames[target_pos]["gray"],
-                                 frames[source_pos]["gray"])
-            changes[target_pos] = (target_add, target_remove)
-            source_pos = target_pos
+    if args.mode == "direct":
+        for target_pos in range(len(frames)):
+            if target_pos == anchor_pos:
+                continue
+            changes[target_pos] = (
+                warp(add, frames[target_pos]["gray"], frames[anchor_pos]["gray"]),
+                warp(remove, frames[target_pos]["gray"], frames[anchor_pos]["gray"]),
+            )
+    else:
+        for direction in (1, -1):
+            source_pos = anchor_pos
+            while 0 <= source_pos + direction < len(frames):
+                target_pos = source_pos + direction
+                source_add, source_remove = changes[source_pos]
+                target_add = warp(source_add, frames[target_pos]["gray"],
+                                  frames[source_pos]["gray"])
+                target_remove = warp(source_remove, frames[target_pos]["gray"],
+                                     frames[source_pos]["gray"])
+                changes[target_pos] = (target_add, target_remove)
+                source_pos = target_pos
     args.out.mkdir(parents=True, exist_ok=True)
     report = []
     cell_w, cell_h = 230, 245

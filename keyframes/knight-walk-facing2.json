@@ -1,0 +1,21 @@
+{
+  "name": "body_knight-2",
+  "size": [138, 177],
+  "operations": [
+    {
+      "action": "remove",
+      "reason": "Exclude the bare horse face while keeping the neck covering team coloured.",
+      "polygon": [
+        [114, 62], [122, 60], [124, 64], [128, 68],
+        [130, 74], [132, 80], [133, 88], [133, 94],
+        [129, 98], [125, 99], [120, 97], [116, 94],
+        [113, 89], [111, 83], [110, 76], [110, 71]
+      ]
+    },
+    {
+      "action": "remove",
+      "reason": "Clear the last red pixels on the horse's visible ear tip.",
+      "polygon": [[122, 59], [128, 57], [129, 64], [125, 67], [121, 65]]
+    }
+  ]
+}
