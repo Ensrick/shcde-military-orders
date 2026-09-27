@@ -90,9 +90,15 @@ black keeps the sprite's original color. The source sprite remains unchanged.
 
 `tools/build_photoshop_handoff.py` uses the earlier hand-bounded walking masks
 for 32 frames and a rough automatic first pass for the other 3,232. Those
-automatic masks are intended for manual cleanup, not game installation.
+automatic masks need further art correction and review, not game installation.
 `handoff-report.json` identifies the origin of each draft. The originally
 drawn Knight cross remains the reference; no replacement cross is used.
+
+The [automation research](AUTOMATION_RESEARCH.md) records why one-shot pixel
+segmentation was rejected and documents a keyframe-correction tool. It uses
+native pivots and optical flow to carry one mask correction through a matching
+animation sequence. The Knight walking-cycle pilot reached all 16 phases;
+the complete sprite set still needs keyframes and visual review.
 
 Extract the walking frames from your local game, then regenerate the preview:
 
