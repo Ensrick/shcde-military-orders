@@ -37,10 +37,10 @@ white fabric is added to the native owner-colour mask while leather tack,
 the sword, armored arm, horse legs, and the dark bridle stay outside it.
 The Swordsman's chest mask curves below the aventail; two small shoulder
 cloth regions are bounded separately, and the lower mail edge is protected.
-The Knight's torso mask follows the inner edge of the armored arm and the
-cloth behind the saddle remains included. The sword has a separate exclusion
-that follows its outer edge through the torso; its isolated upper tip is
-located in each walking frame. The grey shoulder armor
+The Knight's torso mask stops below the neck mail, follows the inner edge
+of the armored arm, and includes the cloth behind the saddle. The sword has
+a separate exclusion that follows its blade through the torso; its isolated
+upper tip is located in each walking frame. The grey shoulder armor
 remains grey. Pale, partially transparent pixels along the horse
 covering's outline are included where they belong to the barding.
 
@@ -49,8 +49,11 @@ preview shows the cloth layer with those cross pixels still tinted. For the
 desired `inverse` result, the generator isolates cross components in the native
 mask and removes owner tint there. The original white sprite shows through as
 a white cross. The Swordsman's small cross uses the native mask's soft edge
-to keep its original width through walking frames. Native team-coloured hem
-trim is retained. No cross shape or source sprite RGB is repainted.
+to keep its original width through walking frames. The Knight's tiny native
+chest mark is partly hidden by the sword in this facing, so the proof uses a
+small white plus on the visible cloth. The horse crosses retain their native
+shapes. Native team-coloured hem trim is retained. Source sprite RGB is not
+repainted.
 `out/concept-layered/` contains the
 stock, cloth-layer, and final red/blue comparison plus extracted white-cross
 overlay PNGs. Mask G/B/A, silhouette, and pivots are preserved.
@@ -59,8 +62,10 @@ overlay PNGs. Mask G/B/A, silhouette, and pivots are preserved.
 phases for each unit**, in the same facing as the hand-bounded pose (Swordsman
 facing 3, Knight facing 2). It aligns frames by native pivots, propagates the
 solid cloth mask with optical flow, then cuts out the white cross from each
-target frame's own native red mask. It also traces the Swordsman's hem trim
-to keep new colour off his legs, carries the Knight's armor and hoof protection
+target frame's own native red mask. It carries the Knight's small visible
+chest cross and neck-mail boundary with the same flow. It also traces the
+Swordsman's hem trim to keep new colour off his legs, carries the Knight's
+armor and hoof protection
 and a separate sword exclusion, and closes isolated pale pinholes inside the
 barding. The rider's outer red trim stays team-coloured. Inspect
 `out/walk-layered/swordsman-walk.gif` and `knight-walk.gif`; each compares stock

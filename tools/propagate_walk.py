@@ -16,8 +16,10 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import label
 
 from concept_frames import (cut_out_cross, fill_barding_pinholes,
-                            mask_for_frame, native_cross_pixels, protected_pixels,
-                            sword_tip_pixels, weapon_pixels)
+                            knight_chest_mark_pixels, knight_neck_mail_pixels,
+                            knight_visible_chest_cross_pixels, mask_for_frame,
+                            native_cross_pixels, protected_pixels, sword_tip_pixels,
+                            weapon_pixels)
 from prototype_masks import PALETTE, simulate
 
 CANVAS = 256
@@ -90,7 +92,9 @@ def main() -> None:
     for unit, facing in WALKS.items():
         sequence = []
         prev_gray = prev_mask = prev_protected = prev_weapon = None
+        prev_mail = prev_chest_cross = None
         anchor_gray = anchor_mask = anchor_protected = anchor_weapon = None
+        anchor_mail = anchor_chest_cross = None
         for phase in range(16):
             name = f"body_{unit}-{facing + 8 * phase}"
             record = records[name]
@@ -99,6 +103,13 @@ def main() -> None:
             colour_canvas = put(colour, record, 4)
             native_canvas = put(native, record, 4)
             gray = flow_image(colour_canvas)
+            if unit == "knight":
+                chest_mark = knight_chest_mark_pixels(colour, native)
+                chest_mark_canvas = put(chest_mark.astype(np.uint8)[:, :, None], record, 1)[:, :, 0]
+                native_team_canvas = native_canvas[:, :, 0].copy()
+                native_team_canvas[chest_mark_canvas > 0] = 0
+            else:
+                native_team_canvas = native_canvas[:, :, 0]
             if phase == 0:
                 cloth = mask_for_frame(colour, native, unit, facing, "uniform")
                 mask_canvas = put(cloth[:, :, 0:1], record, 1)[:, :, 0]
@@ -109,19 +120,33 @@ def main() -> None:
                 weapon = weapon_pixels((colour.shape[1], colour.shape[0]), unit, facing)
                 weapon_canvas = put(weapon.astype(np.uint8)[:, :, None], record, 1)[:, :, 0]
                 anchor_weapon = weapon_canvas.copy()
+                if unit == "knight":
+                    size = (colour.shape[1], colour.shape[0])
+                    mail = knight_neck_mail_pixels(size)
+                    chest_cross = knight_visible_chest_cross_pixels(size)
+                    mail_canvas = put(mail.astype(np.uint8)[:, :, None], record, 1)[:, :, 0]
+                    chest_cross_canvas = put(chest_cross.astype(np.uint8)[:, :, None], record, 1)[:, :, 0]
+                    anchor_mail = mail_canvas.copy()
+                    anchor_chest_cross = chest_cross_canvas.copy()
             else:
                 # Backward flow maps each target pixel to its source frame.
                 source_gray = anchor_gray if args.mode == "direct" else prev_gray
                 source_mask = anchor_mask if args.mode == "direct" else prev_mask
                 source_protected = anchor_protected if args.mode == "direct" else prev_protected
                 source_weapon = anchor_weapon if args.mode == "direct" else prev_weapon
+                if unit == "knight":
+                    source_mail = anchor_mail if args.mode == "direct" else prev_mail
+                    source_chest_cross = anchor_chest_cross if args.mode == "direct" else prev_chest_cross
                 flow = cv2.calcOpticalFlowFarneback(gray, source_gray, None,
                                                     0.5, 5, 21, 4, 7, 1.5, 0)
                 mask_canvas = remap(source_mask, flow)
                 protected_canvas = remap(source_protected, flow)
                 weapon_canvas = remap(source_weapon, flow)
-                mask_canvas = np.maximum(mask_canvas, native_canvas[:, :, 0])
-                mask_canvas[protected_canvas > 0] = native_canvas[:, :, 0][protected_canvas > 0]
+                if unit == "knight":
+                    mail_canvas = remap(source_mail, flow)
+                    chest_cross_canvas = remap(source_chest_cross, flow)
+                mask_canvas = np.maximum(mask_canvas, native_team_canvas)
+                mask_canvas[protected_canvas > 0] = native_team_canvas[protected_canvas > 0]
                 mask_canvas[weapon_canvas > 0] = 0
                 mask_canvas[colour_canvas[:, :, 3] < 32] = 0
             cloth_r = take(mask_canvas, record).copy()
@@ -133,11 +158,18 @@ def main() -> None:
                 cloth_r[local_weapon] = 0
                 tip = sword_tip_pixels(colour)
                 cloth_r[tip] = 0
+                local_mail = take(mail_canvas, record) > 0
+                cloth_r[local_mail] = 0
                 mask_canvas = put(cloth_r[:, :, None], record, 1)[:, :, 0]
             final = native.copy()
             if args.style == "inverse":
                 cross = native_cross_pixels(colour, native, unit)
+                if unit == "knight":
+                    cross &= ~chest_mark
                 final[:, :, 0] = cut_out_cross(cloth_r, native[:, :, 0], cross, unit)
+                if unit == "knight":
+                    local_chest_cross = take(chest_cross_canvas, record) > 0
+                    final[:, :, 0][local_chest_cross] = 0
             else:
                 final[:, :, 0] = cloth_r
             if unit == "swordsman":
@@ -167,6 +199,10 @@ def main() -> None:
                 raise AssertionError(f"Knight sword gained team tint: {name}")
             if unit == "knight" and np.any(final[:, :, 0][tip] != 0):
                 raise AssertionError(f"Knight sword tip gained team tint: {name}")
+            if unit == "knight" and np.any(final[:, :, 0][local_mail] != 0):
+                raise AssertionError(f"Knight neck mail gained team tint: {name}")
+            if unit == "knight" and args.style == "inverse" and np.any(final[:, :, 0][local_chest_cross] != 0):
+                raise AssertionError(f"Knight chest cross gained team tint: {name}")
             Image.fromarray(final, "RGBA").save(args.out / f"{name}_m.png")
             sequence.append((record, colour, native, final))
             metrics.append({"name": name, "phase": phase, "style": args.style,
@@ -174,6 +210,8 @@ def main() -> None:
                             "nativeTeamPixels": int((native[:, :, 0] >= 128).sum()),
                             "nonTeamChannelsExact": bool(np.array_equal(final[:, :, 1:], native[:, :, 1:]))})
             prev_gray, prev_mask, prev_protected, prev_weapon = gray, mask_canvas, protected_canvas, weapon_canvas
+            if unit == "knight":
+                prev_mail, prev_chest_cross = mail_canvas, chest_cross_canvas
 
         cell_w, cell_h = 320, 280
         sheet = Image.new("RGB", (cell_w * 8, cell_h * 4), (92, 92, 87))
