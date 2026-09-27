@@ -15,6 +15,12 @@
       "reason": "Keep the visible ear neutral.",
       "polygon": [[118, 67], [119, 64], [122, 61], [124, 59],
                   [127, 61], [128, 64], [124, 68], [120, 69]]
+    },
+    {
+      "action": "remove",
+      "reason": "Keep the horse's right ear neutral; it lies behind the long ear on the image's left.",
+      "polygon": [[110, 64], [112, 62], [116, 63], [120, 64],
+                  [121, 65], [118, 66], [113, 66]]
     }
   ]
 }
