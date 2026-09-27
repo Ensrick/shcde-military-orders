@@ -35,6 +35,8 @@ colour. The barding includes the white upper covering above the rear cross,
 its lower edges, and the covering over the horse's neck and head. Neutral
 white fabric is added to the native owner-colour mask while leather tack,
 the sword, armored arm, horse legs, and the dark bridle stay outside it.
+The head covering is team coloured, while the visible ear and muzzle tip
+retain their source colours.
 The Swordsman's chest mask curves below the aventail; two small shoulder
 cloth regions are bounded separately, and the lower mail edge is protected.
 The Knight's torso mask follows the inner edge of the armored arm and the

@@ -72,26 +72,27 @@ forward instead of resetting to the rough draft.
 
 ## First authored correction
 
-`keyframes/knight-walk-facing2.json` excludes the Knight's **bare horse face**
-from team colour while leaving its neck covering coloured. This is an authored
-keyframe edit, not the earlier synthetic workflow test. Generate the edited
-keyframe, propagate it directly to the 16 matching walking phases, and make
-an enlarged review animation:
+The user clarified that the Knight's **head covering stays team coloured**;
+only the visible ear and a little of the muzzle tip retain their source colour.
+An earlier full-white-face trial was rejected. `keyframes/knight-walk-facing2.json`
+records the narrower authored edit. Generate the edited keyframe, propagate it
+directly to the 16 matching walking phases, and make an enlarged review animation:
 
 ```powershell
 .\.venv\Scripts\python.exe tools\apply_keyframe_edits.py keyframes\knight-walk-facing2.json
 .\.venv\Scripts\python.exe tools\propagate_correction.py `
   --anchor body_knight-2 --corrected out\keyframe-corrections\body_knight-2.png `
-  --mode direct --out out\review-knight-walk-face-direct
+  --mode direct --out out\review-knight-walk-head-red
 .\.venv\Scripts\python.exe tools\make_correction_animation.py `
   --unit knight --facing 2 --crop 96 57 138 106 `
-  --revised out\review-knight-walk-face-direct `
-  --out out\review-knight-walk-face-direct\horse-face-before-after.gif
+  --revised out\review-knight-walk-head-red `
+  --out out\review-knight-walk-head-red\head-red-ears-muzzle-neutral.gif
 ```
 
-The direct transfer removed about 485–510 mask pixels per phase and kept the
-native crosses unchanged. Sequential optical flow visibly drifted near the
-eye by the last frame, so `direct` is the default. The enlarged four-phase
-sheet is `out/review-knight-walk-face-direct/horse-face-before-after-contact.png`.
-The correction still needs the user's visual judgment before other facings or
-actions inherit its design.
+The direct transfer removed 34–35 mask pixels per phase and kept the native
+crosses unchanged. Sequential optical flow visibly drifted near the eye in
+the rejected full-face trial, so `direct` is the default. The enlarged
+four-phase sheet is
+`out/review-knight-walk-head-red/head-red-ears-muzzle-neutral-contact.png`.
+The user will review the exact ear and muzzle boundary before other facings or
+actions inherit it.
