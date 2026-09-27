@@ -15,12 +15,15 @@ from prototype_masks import PALETTE, simulate
 
 GARMENTS = {
     ("swordsman", 3): [
-        [(10, 30), (26, 30), (30, 36), (28, 43), (11, 43), (9, 37)],  # chest below aventail
+        [(10, 30), (26, 30), (30, 36), (30, 40), (28, 43),
+         (11, 43), (9, 37)],  # chest below aventail
+        [(27, 30), (30, 30), (30, 39), (27, 39)],  # narrow tabard edge below the mail
         [(10, 41), (29, 41), (31, 50), (9, 50)],  # cloth bordering belt
         [(9, 47), (32, 47), (37, 71), (34, 79), (10, 77), (7, 69)],  # tabard and hem
     ],
     ("knight", 2): [
         [(56, 29), (69, 29), (69, 40), (66, 44), (56, 43)],  # tabard below aventail and beside arm
+        [(55, 29), (56, 29), (56, 37), (55, 37)],  # cloth seam next to protected forearm
         [(58, 42), (70, 42), (69, 50), (56, 53)],  # waist around belt
         [(51, 46), (80, 45), (91, 48), (95, 57), (85, 69),
          (50, 70)],  # rider skirt and the white flap beside the shield
