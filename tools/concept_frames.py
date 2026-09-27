@@ -22,11 +22,16 @@ GARMENTS = {
     ("knight", 2): [
         [(58, 30), (69, 30), (69, 40), (66, 44), (57, 43)],  # chest, inside the armored arm
         [(58, 42), (70, 42), (69, 50), (56, 53)],  # waist around belt
-        [(51, 48), (72, 47), (83, 60), (82, 68), (50, 68)],  # rider skirt and trim
+        [(51, 46), (80, 45), (91, 48), (95, 57), (85, 69),
+         (50, 70)],  # rider skirt and the white flap beside the shield
         [(17, 42), (31, 39), (44, 42), (53, 54), (54, 79), (50, 94),
          (49, 117), (39, 126), (11, 125), (4, 105), (10, 73)],  # entire rear caparison
         [(66, 78), (83, 77), (94, 84), (96, 98), (95, 132),
          (84, 136), (60, 136), (55, 113)],  # front caparison, including lower hem
+        [(82, 63), (93, 60), (108, 63), (117, 75), (108, 96),
+         (93, 103), (79, 92), (77, 78)],  # covering over neck
+        [(110, 61), (121, 60), (133, 67), (137, 80), (133, 95),
+         (121, 100), (111, 91), (105, 76)],  # covering over head and face
     ],
 }
 
@@ -35,7 +40,6 @@ PROTECTED = {
     ("knight", 2): [
         [(47, 17), (54, 18), (55, 39), (50, 48), (46, 45)],  # armored forearm
         [(10, 114), (23, 115), (24, 148), (3, 151)],  # rear hoof below the caparison
-        [(95, 55), (138, 50), (138, 113), (100, 109)],  # exposed horse head
     ],
 }
 
@@ -56,8 +60,25 @@ def native_cross_pixels(colour: np.ndarray, original: np.ndarray, unit: str) -> 
             is_cross = len(ys) >= 180 or (len(ys) >= 10 and ys.mean() < colour.shape[0] * 0.35)
         if is_cross:
             selected |= part
-    # A one-pixel edge keeps the warped cloth from leaking through antialiasing.
-    return binary_dilation(selected, iterations=1) & (colour[:, :, 3] >= 32)
+    # The Swordsman's cross is small, so expanding beyond the native team mask
+    # makes it visibly too thick. Knight crosses tolerate the one-pixel edge.
+    edge = binary_dilation(selected, iterations=1)
+    if unit == "swordsman":
+        edge &= original[:, :, 0] > 0
+    return edge & (colour[:, :, 3] >= 32)
+
+
+def cut_out_cross(team_r: np.ndarray, original_r: np.ndarray,
+                  cross: np.ndarray, unit: str) -> np.ndarray:
+    """Use the native cross as a white cutout in an otherwise team-coloured mask."""
+    result = team_r.copy()
+    if unit == "swordsman":
+        # Complement the native alpha, including its soft edge, so the cross
+        # keeps the source art's apparent width instead of growing one pixel.
+        result[cross] = np.minimum(result[cross], 255 - original_r[cross])
+    else:
+        result[cross] = 0
+    return result
 
 
 def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: int,
@@ -85,7 +106,8 @@ def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: 
     # The untouched source RGB underneath those pixels is white.
     result[:, :, 0] = np.where(selected, 255, original[:, :, 0]).astype(np.uint8)
     if style == "inverse":
-        result[:, :, 0][native_cross_pixels(colour, original, unit)] = 0
+        result[:, :, 0] = cut_out_cross(result[:, :, 0], original[:, :, 0],
+                                        native_cross_pixels(colour, original, unit), unit)
     result[:, :, 0] = np.where(protected_roi, 0, result[:, :, 0]).astype(np.uint8)
     return result
 
@@ -110,7 +132,9 @@ def main() -> None:
             cross = native_cross_pixels(colour, original, unit)
             overlay = np.zeros_like(colour)
             overlay[:, :, :3] = 255
-            overlay[:, :, 3] = cross.astype(np.uint8) * 255
+            overlay[:, :, 3] = np.where(cross,
+                                         original[:, :, 0] if unit == "swordsman" else 255,
+                                         0).astype(np.uint8)
             Image.fromarray(overlay, "RGBA").save(args.out / f"{name}_white-cross-overlay.png")
         items.append((unit, facing, colour, original, candidate))
         evidence.append({"sprite": name,

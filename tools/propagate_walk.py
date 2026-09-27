@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import label
 
-from concept_frames import mask_for_frame, native_cross_pixels
+from concept_frames import cut_out_cross, mask_for_frame, native_cross_pixels
 from prototype_masks import PALETTE, simulate
 
 CANVAS = 256
@@ -98,8 +98,8 @@ def main() -> None:
             native_canvas = put(native, record, 4)
             gray = flow_image(colour_canvas)
             if phase == 0:
-                final = mask_for_frame(colour, native, unit, facing, args.style)
-                mask_canvas = put(final[:, :, 0:1], record, 1)[:, :, 0]
+                cloth = mask_for_frame(colour, native, unit, facing, "uniform")
+                mask_canvas = put(cloth[:, :, 0:1], record, 1)[:, :, 0]
                 anchor_gray, anchor_mask = gray, mask_canvas.copy()
             else:
                 # Backward flow maps each target pixel to its source frame.
@@ -109,24 +109,29 @@ def main() -> None:
                                                     0.5, 5, 21, 4, 7, 1.5, 0)
                 mask_canvas = remap(source_mask, flow)
                 mask_canvas = np.maximum(mask_canvas, native_canvas[:, :, 0])
-                if args.style == "inverse":
-                    # Restore the target frame's cross outline as white.
-                    cross = native_cross_pixels(colour, native, unit)
-                    mask_canvas[put(cross.astype(np.uint8)[:, :, None], record, 1)[:, :, 0] > 0] = 0
                 mask_canvas[colour_canvas[:, :, 3] < 32] = 0
+            cloth_r = take(mask_canvas, record).copy()
             final = native.copy()
-            final[:, :, 0] = take(mask_canvas, record)
             if args.style == "inverse":
                 cross = native_cross_pixels(colour, native, unit)
-                if np.any(final[:, :, 0][cross]):
-                    raise AssertionError(f"Cross has owner-colour pixels: {name}")
+                final[:, :, 0] = cut_out_cross(cloth_r, native[:, :, 0], cross, unit)
+            else:
+                final[:, :, 0] = cloth_r
             if unit == "swordsman":
                 floor = trim_floor(colour, native)
                 if floor is not None:
                     yy = np.arange(colour.shape[0])[:, None]
                     new_below_hem = (yy > floor[None, :] + 1) & (native[:, :, 0] < 80)
                     final[:, :, 0][new_below_hem] = 0
-                    mask_canvas = put(final[:, :, 0:1], record, 1)[:, :, 0]
+                    cloth_r[new_below_hem] = 0
+                    mask_canvas = put(cloth_r[:, :, None], record, 1)[:, :, 0]
+            if args.style == "inverse":
+                if unit == "swordsman":
+                    too_tinted = final[:, :, 0][cross] > (255 - native[:, :, 0][cross])
+                else:
+                    too_tinted = final[:, :, 0][cross] > 0
+                if np.any(too_tinted):
+                    raise AssertionError(f"Cross cutout does not match native mask: {name}")
             if not np.array_equal(final[:, :, 1:], native[:, :, 1:]):
                 raise AssertionError(f"Native non-team mask channels changed: {name}")
             Image.fromarray(final, "RGBA").save(args.out / f"{name}_m.png")
