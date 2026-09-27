@@ -23,8 +23,8 @@ GARMENTS = {
         [(9, 47), (32, 47), (37, 71), (34, 79), (10, 77), (7, 69)],  # tabard and hem
     ],
     ("knight", 2): [
-        [(57, 32), (64, 31), (66, 34), (66, 41), (64, 43),
-         (57, 43)],  # chest cloth starts below the neck mail
+        [(59, 30), (67, 30), (69, 33), (69, 40), (66, 44),
+         (57, 43), (57, 34)],  # tabard follows the armored arm and mail
         [(58, 42), (70, 42), (69, 50), (56, 53)],  # waist around belt
         [(51, 46), (80, 45), (91, 48), (95, 57), (85, 69),
          (50, 70)],  # rider skirt and the white flap beside the shield
@@ -84,26 +84,6 @@ def native_cross_pixels(colour: np.ndarray, original: np.ndarray, unit: str) -> 
     return edge & (colour[:, :, 3] >= 32)
 
 
-def knight_chest_mark_pixels(colour: np.ndarray, original: np.ndarray) -> np.ndarray:
-    """The native torso mark is partly hidden by the diagonal sword in this facing."""
-    cross = native_cross_pixels(colour, original, "knight")
-    return cross & (np.indices(cross.shape)[0] < 50)
-
-
-def knight_neck_mail_pixels(size: tuple[int, int]) -> np.ndarray:
-    mail = Image.new("L", size, 0)
-    ImageDraw.Draw(mail).polygon([(57, 29), (65, 29), (65, 31), (57, 31)], fill=255)
-    return np.asarray(mail) > 0
-
-
-def knight_visible_chest_cross_pixels(size: tuple[int, int]) -> np.ndarray:
-    """A small interim cross on visible cloth, clear of mail, arm, and sword."""
-    cross = np.zeros((size[1], size[0]), dtype=bool)
-    cross[34:41, 60:62] = True
-    cross[36:38, 59:64] = True
-    return cross
-
-
 def cut_out_cross(team_r: np.ndarray, original_r: np.ndarray,
                   cross: np.ndarray, unit: str) -> np.ndarray:
     """Use the native cross as a white cutout in an otherwise team-coloured mask."""
@@ -141,16 +121,7 @@ def weapon_pixels(size: tuple[int, int], unit: str, facing: int) -> np.ndarray:
     weapon = Image.new("L", size, 0)
     for polygon in WEAPONS[unit, facing]:
         ImageDraw.Draw(weapon).polygon(polygon, fill=255)
-    result = np.asarray(weapon) > 0
-    if unit == "knight":
-        # The broad exclusion used on the blade also erased the cloth directly
-        # beside it. Follow the blade itself while it crosses the rider's chest.
-        result = result.copy()
-        result[29:47] = False
-        for y in range(29, 47):
-            x = 85 - y // 2
-            result[y, x-2:x+1] = True
-    return result
+    return np.asarray(weapon) > 0
 
 
 def sword_tip_pixels(colour: np.ndarray) -> np.ndarray:
@@ -188,28 +159,20 @@ def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: 
     edge_alpha = 32 if unit == "knight" else 64
     selected = roi & (low >= 49) & (spread <= 64) & (colour[:, :, 3] >= edge_alpha)
     result = original.copy()
-    base_r = original[:, :, 0].copy()
-    if unit == "knight":
-        base_r[knight_chest_mark_pixels(colour, original)] = 0
     # Form a solid team-colour cloth layer first. The inverse style then turns
     # off team tint precisely where the original mask already marks a cross.
     # The untouched source RGB underneath those pixels is white.
-    result[:, :, 0] = np.where(selected, 255, base_r).astype(np.uint8)
+    result[:, :, 0] = np.where(selected, 255, original[:, :, 0]).astype(np.uint8)
     if unit == "knight":
         result[:, :, 0] = fill_barding_pinholes(colour, result[:, :, 0])
     if style == "inverse":
-        cross = native_cross_pixels(colour, original, unit)
-        if unit == "knight":
-            cross &= ~knight_chest_mark_pixels(colour, original)
-        result[:, :, 0] = cut_out_cross(result[:, :, 0], original[:, :, 0], cross, unit)
+        result[:, :, 0] = cut_out_cross(result[:, :, 0], original[:, :, 0],
+                                        native_cross_pixels(colour, original, unit), unit)
     result[:, :, 0] = np.where(protected_roi, original[:, :, 0],
                                result[:, :, 0]).astype(np.uint8)
     result[:, :, 0][weapon_pixels(size, unit, facing)] = 0
     if unit == "knight":
-        result[:, :, 0][knight_neck_mail_pixels(size)] = 0
         result[:, :, 0][sword_tip_pixels(colour)] = 0
-        if style == "inverse":
-            result[:, :, 0][knight_visible_chest_cross_pixels(size)] = 0
     return result
 
 
@@ -231,9 +194,6 @@ def main() -> None:
         Image.fromarray(candidate, "RGBA").save(args.out / f"{name}_m.png")
         if args.style == "inverse":
             cross = native_cross_pixels(colour, original, unit)
-            if unit == "knight":
-                cross &= ~knight_chest_mark_pixels(colour, original)
-                cross |= knight_visible_chest_cross_pixels((colour.shape[1], colour.shape[0]))
             overlay = np.zeros_like(colour)
             overlay[:, :, :3] = 255
             overlay[:, :, 3] = np.where(cross,
