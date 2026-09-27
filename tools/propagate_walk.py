@@ -13,9 +13,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import binary_dilation, label
+from scipy.ndimage import label
 
-from concept_frames import mask_for_frame
+from concept_frames import mask_for_frame, native_cross_pixels
 from prototype_masks import PALETTE, simulate
 
 CANVAS = 256
@@ -58,27 +58,6 @@ def remap(source: np.ndarray, flow: np.ndarray) -> np.ndarray:
                      cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
 
-def native_cross_pixels(colour: np.ndarray, original: np.ndarray, unit: str) -> np.ndarray:
-    """Classify native red-mask components as crosses, leaving hem/waist trim tinted."""
-    solid = (colour[:, :, 3] >= 32) & (original[:, :, 0] >= 80)
-    components, count = label(solid)
-    selected = np.zeros(solid.shape, dtype=bool)
-    for component in range(1, count + 1):
-        part = components == component
-        ys = np.where(part)[0]
-        if len(ys) < 10:
-            continue
-        if unit == "swordsman":
-            is_cross = len(ys) >= 15 and ys.mean() < colour.shape[0] * 0.55
-        else:
-            is_cross = len(ys) >= 180 or (len(ys) >= 10 and ys.mean() < colour.shape[0] * 0.35)
-        if is_cross:
-            selected |= part
-    # Clear a one-pixel edge too: the warped cloth mask can otherwise paint
-    # anti-aliased gaps through the middle of a white cross.
-    return binary_dilation(selected, iterations=1) & (colour[:, :, 3] >= 32)
-
-
 def trim_floor(colour: np.ndarray, original: np.ndarray) -> np.ndarray | None:
     """Trace the Swordsman's native hem trim to keep propagated cloth off his legs."""
     solid = (colour[:, :, 3] >= 32) & (original[:, :, 0] >= 80)
@@ -100,6 +79,7 @@ def main() -> None:
     parser.add_argument("--source", type=Path, default=Path("out/source/walk"))
     parser.add_argument("--out", type=Path, default=Path("out/walk-propagation"))
     parser.add_argument("--mode", choices=("direct", "sequential"), default="direct")
+    parser.add_argument("--style", choices=("inverse", "uniform"), default="inverse")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     meta = json.loads((args.source / "frames.json").read_text(encoding="utf-8"))
@@ -118,8 +98,7 @@ def main() -> None:
             native_canvas = put(native, record, 4)
             gray = flow_image(colour_canvas)
             if phase == 0:
-                final = mask_for_frame(colour, native, unit, facing)
-                final[:, :, 0][native_cross_pixels(colour, native, unit)] = 0
+                final = mask_for_frame(colour, native, unit, facing, args.style)
                 mask_canvas = put(final[:, :, 0:1], record, 1)[:, :, 0]
                 anchor_gray, anchor_mask = gray, mask_canvas.copy()
             else:
@@ -130,16 +109,17 @@ def main() -> None:
                                                     0.5, 5, 21, 4, 7, 1.5, 0)
                 mask_canvas = remap(source_mask, flow)
                 mask_canvas = np.maximum(mask_canvas, native_canvas[:, :, 0])
-                # Use this target frame's exact native cross geometry. Its hem
-                # and waist trim remain part of the owner-colour mask.
-                cross = native_cross_pixels(colour, native, unit)
-                mask_canvas[put(cross.astype(np.uint8)[:, :, None], record, 1)[:, :, 0] > 0] = 0
+                if args.style == "inverse":
+                    # Restore the target frame's cross outline as white.
+                    cross = native_cross_pixels(colour, native, unit)
+                    mask_canvas[put(cross.astype(np.uint8)[:, :, None], record, 1)[:, :, 0] > 0] = 0
                 mask_canvas[colour_canvas[:, :, 3] < 32] = 0
             final = native.copy()
             final[:, :, 0] = take(mask_canvas, record)
-            cross = native_cross_pixels(colour, native, unit)
-            if np.any(final[:, :, 0][cross]):
-                raise AssertionError(f"Cross has owner-colour pixels: {name}")
+            if args.style == "inverse":
+                cross = native_cross_pixels(colour, native, unit)
+                if np.any(final[:, :, 0][cross]):
+                    raise AssertionError(f"Cross has owner-colour pixels: {name}")
             if unit == "swordsman":
                 floor = trim_floor(colour, native)
                 if floor is not None:
@@ -151,7 +131,7 @@ def main() -> None:
                 raise AssertionError(f"Native non-team mask channels changed: {name}")
             Image.fromarray(final, "RGBA").save(args.out / f"{name}_m.png")
             sequence.append((record, colour, native, final))
-            metrics.append({"name": name, "phase": phase,
+            metrics.append({"name": name, "phase": phase, "style": args.style,
                             "newTeamPixels": int((final[:, :, 0] >= 128).sum()),
                             "nativeTeamPixels": int((native[:, :, 0] >= 128).sum()),
                             "nonTeamChannelsExact": bool(np.array_equal(final[:, :, 1:], native[:, :, 1:]))})
@@ -183,7 +163,8 @@ def main() -> None:
             frame.paste(panels[1], (615, 30))
             pen = ImageDraw.Draw(frame)
             pen.text((8, 7), f"{unit.title()} stock | phase {phase:02d}", fill=(255, 226, 153))
-            pen.text((623, 7), f"{unit.title()} inverse | phase {phase:02d}", fill=(255, 226, 153))
+            pen.text((623, 7), f"{unit.title()} {args.style} | phase {phase:02d}",
+                     fill=(255, 226, 153))
             animation.append(frame)
         animation[0].save(args.out / f"{unit}-walk.gif", save_all=True,
                           append_images=animation[1:], duration=110, loop=0, optimize=False)

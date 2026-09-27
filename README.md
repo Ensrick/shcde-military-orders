@@ -30,26 +30,34 @@ another mod. This is an implementation contract, **not an installed plugin**.
 
 `tools/concept_frames.py` hand-bounds one Swordsman pose and one Knight pose.
 It colours the Swordsman's chest, skirt, hem trim, and cloth around the belt;
-the Knight's tabard and both hanging sections of horse barding take the owner
-colour. The crosses become white. The sword, armored arm, horse's exposed rump,
-shoulder, head, and legs stay outside the new cloth mask. The native sprite RGB,
-silhouette, pivot, and mask G/B/A are preserved. Red and blue in
-`out/concept/inverse-colour-concept.png` are synthetic previews using the game's
-audited team-colour formula. The cross silhouette remains native.
+the Knight's tabard and the **full rear and front horse barding** take the owner
+colour. The barding includes the white upper covering above the rear cross.
+Neutral white fabric is added to the native owner-colour mask while leather
+tack, the sword, armored arm, exposed horse head, and legs are left alone.
+
+The native mask already contains the team-coloured crosses. The `uniform`
+preview shows the cloth layer with those cross pixels still tinted. For the
+desired `inverse` result, the generator isolates cross components in the native
+mask and turns owner tint off at those pixels. The original white sprite shows
+through as a white cross. Native team-coloured hem trim is retained. No cross
+shape or source sprite RGB is repainted. `out/concept-layered/` contains the
+stock, cloth-layer, and final red/blue comparison plus extracted white-cross
+overlay PNGs. Mask G/B/A, silhouette, and pivots are preserved.
 
 `tools/propagate_walk.py` now carries that corrected mask through **16 walking
 phases for each unit**, in the same facing as the hand-bounded pose (Swordsman
 facing 3, Knight facing 2). It aligns frames by native pivots, propagates cloth
-with optical flow, rebuilds each white cross from that frame's native red mask,
+with optical flow, takes each white cross from that frame's native red mask,
 and traces the Swordsman's hem trim to keep new colour off his legs. Inspect
-`out/walk-direct/swordsman-walk.gif` and `knight-walk.gif`; each compares stock
-red on the left with the inverse mask on the right. The contact sheets show all
+`out/walk-layered/swordsman-walk.gif` and `knight-walk.gif`; each compares stock
+red on the left with the layered mask on the right. The contact sheets show all
 32 source and candidate frames. The generator asserts that every classified
 cross has zero owner-colour pixels and that mask G/B/A remain byte-identical.
+`--style uniform` saves the solid-colour cloth layer separately for inspection.
 
 This is a **walking-direction art proof**, not a complete or installed mod.
 Other facings, attacks, death, and alternate sprites still need authored and
-reviewed masks. The map/player config below is a planned runtime contract; no
+reviewed masks. The map/player config above is a planned runtime contract; no
 hook currently loads it. The previews do not establish that every animation
 will look correct in game.
 
@@ -57,8 +65,8 @@ Extract the walking frames from your local game, then regenerate the preview:
 
 ```powershell
 .\.venv\Scripts\python.exe tools\extract_walk_samples.py --resources "<game-data>/resources.assets"
-.\.venv\Scripts\python.exe tools\concept_frames.py --native out\source\walk
-.\.venv\Scripts\python.exe tools\propagate_walk.py --mode direct --out out\walk-direct
+.\.venv\Scripts\python.exe tools\concept_frames.py --native out\source\walk --style inverse --out out\concept-layered
+.\.venv\Scripts\python.exe tools\propagate_walk.py --mode direct --style inverse --out out\walk-layered
 ```
 
 `tools/prototype_masks.py` is a **rejected automatic segmentation experiment**.

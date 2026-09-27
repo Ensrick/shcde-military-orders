@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from scipy.ndimage import binary_dilation, label
 
 from prototype_masks import PALETTE, simulate
 
@@ -22,20 +23,10 @@ GARMENTS = {
         [(58, 30), (69, 30), (69, 40), (66, 44), (57, 43)],  # chest, inside the armored arm
         [(58, 42), (70, 42), (69, 50), (56, 53)],  # waist around belt
         [(51, 48), (72, 47), (83, 60), (82, 68), (50, 68)],  # rider skirt and trim
-        [(10, 72), (19, 68), (36, 69), (48, 76), (52, 91),
-         (48, 114), (39, 124), (11, 122), (4, 103)],  # rear caparison below the exposed rump
-        [(62, 100), (78, 100), (89, 108), (96, 119), (93, 129),
-         (84, 134), (60, 132), (55, 113)],  # front caparison below the exposed shoulder
-    ],
-}
-
-CROSSES = {
-    ("swordsman", 3): [[(10, 31), (28, 31), (29, 42), (9, 42)]],
-    ("knight", 2): [
-        [(58, 30), (70, 30), (70, 43), (57, 43)],  # rider cross
-        [(18, 82), (49, 82), (49, 114), (17, 114)],  # rear barding cross
-        [(63, 98), (92, 98), (92, 129), (62, 129)],  # front barding cross
-        [(78, 26), (93, 26), (93, 53), (77, 53)],  # shield cross, if visible
+        [(17, 42), (31, 39), (44, 42), (53, 54), (54, 79), (50, 94),
+         (49, 117), (39, 126), (11, 125), (4, 105), (10, 73)],  # entire rear caparison
+        [(66, 78), (83, 77), (94, 84), (96, 98), (95, 132),
+         (84, 136), (60, 136), (55, 113)],  # front caparison, including lower hem
     ],
 }
 
@@ -49,31 +40,52 @@ PROTECTED = {
 }
 
 
-def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: int) -> np.ndarray:
+def native_cross_pixels(colour: np.ndarray, original: np.ndarray, unit: str) -> np.ndarray:
+    """Separate native team-mask crosses from native team-mask trim and straps."""
+    solid = (colour[:, :, 3] >= 32) & (original[:, :, 0] >= 80)
+    components, count = label(solid)
+    selected = np.zeros(solid.shape, dtype=bool)
+    for component in range(1, count + 1):
+        part = components == component
+        ys = np.where(part)[0]
+        if len(ys) < 10:
+            continue
+        if unit == "swordsman":
+            is_cross = len(ys) >= 15 and ys.mean() < colour.shape[0] * 0.55
+        else:
+            is_cross = len(ys) >= 180 or (len(ys) >= 10 and ys.mean() < colour.shape[0] * 0.35)
+        if is_cross:
+            selected |= part
+    # A one-pixel edge keeps the warped cloth from leaking through antialiasing.
+    return binary_dilation(selected, iterations=1) & (colour[:, :, 3] >= 32)
+
+
+def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: int,
+                   style: str = "inverse") -> np.ndarray:
+    if style not in {"inverse", "uniform"}:
+        raise ValueError(f"Unknown colour style: {style}")
     size = (colour.shape[1], colour.shape[0])
     garment = Image.new("L", size, 0)
-    crosses = Image.new("L", size, 0)
     protected = Image.new("L", size, 0)
     for polygon in GARMENTS[unit, facing]:
         ImageDraw.Draw(garment).polygon(polygon, fill=255)
-    for polygon in CROSSES[unit, facing]:
-        ImageDraw.Draw(crosses).polygon(polygon, fill=255)
     for polygon in PROTECTED[unit, facing]:
         ImageDraw.Draw(protected).polygon(polygon, fill=255)
     roi = np.asarray(garment) > 0
-    cross_roi = np.asarray(crosses) > 0
     protected_roi = np.asarray(protected) > 0
     rgb = colour[:, :, :3].astype(np.int16)
     low = rgb.min(axis=2)
     spread = rgb.max(axis=2) - low
-    # Only neutral fabric within these two known poses. Native team pixels are the
-    # original crosses/trim and become white. All other mask channels are identical.
+    # Add neutral fabric within these two known poses. The native cross and trim
+    # pixels already belong to the owner-colour mask.
     selected = roi & (low >= 49) & (spread <= 64) & (colour[:, :, 3] >= 64)
     result = original.copy()
-    # Keep the stock team tint on hem/waist trim. Only actual cross locations
-    # lose their old tint; the colour spread is then filled into the garment.
+    # Form a solid team-colour cloth layer first. The inverse style then turns
+    # off team tint precisely where the original mask already marks a cross.
+    # The untouched source RGB underneath those pixels is white.
     result[:, :, 0] = np.where(selected, 255, original[:, :, 0]).astype(np.uint8)
-    result[:, :, 0] = np.where(cross_roi & (original[:, :, 0] >= 80), 0, result[:, :, 0]).astype(np.uint8)
+    if style == "inverse":
+        result[:, :, 0][native_cross_pixels(colour, original, unit)] = 0
     result[:, :, 0] = np.where(protected_roi, 0, result[:, :, 0]).astype(np.uint8)
     return result
 
@@ -82,6 +94,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--native", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=Path("out/concept"))
+    parser.add_argument("--style", choices=("inverse", "uniform"), default="inverse")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     items = []
@@ -90,39 +103,50 @@ def main() -> None:
         name = f"body_{unit}-{facing}"
         colour = np.asarray(Image.open(args.native / f"{name}.png").convert("RGBA"))
         original = np.asarray(Image.open(args.native / f"{name}_m.png").convert("RGBA"))
-        inverse = mask_for_frame(colour, original, unit, facing)
-        assert np.array_equal(inverse[:, :, 1:], original[:, :, 1:])
-        Image.fromarray(inverse, "RGBA").save(args.out / f"{name}_m.png")
-        items.append((unit, colour, original, inverse))
+        candidate = mask_for_frame(colour, original, unit, facing, args.style)
+        assert np.array_equal(candidate[:, :, 1:], original[:, :, 1:])
+        Image.fromarray(candidate, "RGBA").save(args.out / f"{name}_m.png")
+        if args.style == "inverse":
+            cross = native_cross_pixels(colour, original, unit)
+            overlay = np.zeros_like(colour)
+            overlay[:, :, :3] = 255
+            overlay[:, :, 3] = cross.astype(np.uint8) * 255
+            Image.fromarray(overlay, "RGBA").save(args.out / f"{name}_white-cross-overlay.png")
+        items.append((unit, facing, colour, original, candidate))
         evidence.append({"sprite": name,
+                         "style": args.style,
                          "originalTeamPixels": int((original[:, :, 0] >= 128).sum()),
-                         "newTeamPixels": int((inverse[:, :, 0] >= 128).sum()),
+                         "newTeamPixels": int((candidate[:, :, 0] >= 128).sum()),
                          "oldMarkingPixelsStillTinted": int(((original[:, :, 0] >= 128) &
-                                                               (inverse[:, :, 0] >= 128)).sum()),
+                                                               (candidate[:, :, 0] >= 128)).sum()),
                          "maskGreenBlueAlphaUnchanged": True,
                          "sourceColourAndSilhouetteUnchanged": True})
 
-    card_w, card_h, row_h = 400, 1190, 385
+    card_w, row_h = 400, 385
+    card_h = 1585 if args.style == "inverse" else 1200
     sheet = Image.new("RGB", (card_w * len(items), card_h), (91, 91, 86))
     draw = ImageDraw.Draw(sheet)
     try:
         font = ImageFont.truetype("arial.ttf", 18)
     except OSError:
         font = ImageFont.load_default()
-    for column, (unit, colour, native, inverse) in enumerate(items):
+    for column, (unit, facing, colour, native, candidate) in enumerate(items):
         x = column * card_w
         draw.text((x + 12, 10), unit.title(), fill="white", font=font)
-        for row, (label, mask, team) in enumerate((
-            ("Stock red", native, PALETTE["red"]),
-            ("Inverse red", inverse, PALETTE["red"]),
-            ("Inverse blue", inverse, PALETTE["blue"]),
-        )):
+        rows = [("Stock red", native, PALETTE["red"])]
+        if args.style == "inverse":
+            rows.append(("Cloth layer, red", mask_for_frame(colour, native, unit,
+                                                              facing,
+                                                              "uniform"), PALETTE["red"]))
+        rows.extend(((f"{args.style.title()} red", candidate, PALETTE["red"]),
+                     (f"{args.style.title()} blue", candidate, PALETTE["blue"])))
+        for row, (label, mask, team) in enumerate(rows):
             y = 35 + row * row_h
             draw.text((x + 10, y), label, fill=(244, 222, 157), font=font)
             image = simulate(colour, mask, team)
             image = image.resize((image.width * 2, image.height * 2), Image.Resampling.NEAREST)
             sheet.paste(image, (x + 100, y + 22), image)
-    sheet.save(args.out / "inverse-colour-concept.png")
+    sheet.save(args.out / f"{args.style}-colour-concept.png")
     (args.out / "evidence.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
 
 
