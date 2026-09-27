@@ -82,17 +82,18 @@ directly to the 16 matching walking phases, and make an enlarged review animatio
 .\.venv\Scripts\python.exe tools\apply_keyframe_edits.py keyframes\knight-walk-facing2.json
 .\.venv\Scripts\python.exe tools\propagate_correction.py `
   --anchor body_knight-2 --corrected out\keyframe-corrections\body_knight-2.png `
-  --mode direct --out out\review-knight-walk-head-red
+  --mode direct --out out\review-knight-walk-current
 .\.venv\Scripts\python.exe tools\make_correction_animation.py `
   --unit knight --facing 2 --crop 96 57 138 106 `
-  --revised out\review-knight-walk-head-red `
-  --out out\review-knight-walk-head-red\head-red-ears-muzzle-neutral.gif
+  --revised out\review-knight-walk-current `
+  --out out\review-knight-walk-current\head-red-ear-muzzle.gif
 ```
 
-The direct transfer removed 34–35 mask pixels per phase and kept the native
+The direct transfer removed 55–58 mask pixels per phase and kept the native
 crosses unchanged. Sequential optical flow visibly drifted near the eye in
 the rejected full-face trial, so `direct` is the default. The enlarged
 four-phase sheet is
-`out/review-knight-walk-head-red/head-red-ears-muzzle-neutral-contact.png`.
-The user will review the exact ear and muzzle boundary before other facings or
-actions inherit it.
+`out/review-knight-walk-current/head-red-ear-muzzle-contact.png`.
+The user's phase-10 "before" eye socket is the visual reference; the edited
+keyframe only clears the ear and muzzle, keeping the surrounding head red.
+Other facings and actions still need their own review.
