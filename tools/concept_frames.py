@@ -15,15 +15,16 @@ from prototype_masks import PALETTE, simulate
 
 GARMENTS = {
     ("swordsman", 3): [
-        [(10, 30), (26, 30), (30, 36), (30, 40), (28, 43),
-         (11, 43), (9, 37)],  # chest below aventail
-        [(27, 30), (30, 30), (30, 39), (27, 39)],  # narrow tabard edge below the mail
+        [(10, 34), (12, 32), (15, 32), (25, 32), (28, 33),
+         (30, 36), (30, 40), (28, 43), (11, 43), (9, 37)],  # chest below mail
+        [(10, 30), (13, 30), (14, 31), (14, 33), (10, 34)],  # left shoulder cloth
+        [(29, 30), (30, 30), (30, 35), (27, 35), (27, 32)],  # right shoulder cloth
         [(10, 41), (29, 41), (31, 50), (9, 50)],  # cloth bordering belt
         [(9, 47), (32, 47), (37, 71), (34, 79), (10, 77), (7, 69)],  # tabard and hem
     ],
     ("knight", 2): [
-        [(56, 29), (69, 29), (69, 40), (66, 44), (56, 43)],  # tabard below aventail and beside arm
-        [(55, 29), (56, 29), (56, 37), (55, 37)],  # cloth seam next to protected forearm
+        [(59, 30), (67, 30), (69, 33), (69, 40), (66, 44),
+         (57, 43), (57, 34)],  # tabard follows the armored arm and mail
         [(58, 42), (70, 42), (69, 50), (56, 53)],  # waist around belt
         [(51, 46), (80, 45), (91, 48), (95, 57), (85, 69),
          (50, 70)],  # rider skirt and the white flap beside the shield
@@ -39,9 +40,12 @@ GARMENTS = {
 }
 
 PROTECTED = {
-    ("swordsman", 3): [],
+    ("swordsman", 3): [
+        [(14, 29), (26, 29), (26, 31), (15, 31)],  # lower aventail edge
+    ],
     ("knight", 2): [
-        [(47, 17), (54, 18), (54, 37), (51, 41), (47, 40)],  # armored forearm ends above horse cloth
+        [(47, 17), (55, 18), (56, 30), (55, 39),
+         (51, 42), (47, 40)],  # armored arm, including its inner outline
         [(10, 114), (23, 115), (24, 148), (3, 151)],  # rear hoof below the caparison
     ],
 }
@@ -49,8 +53,8 @@ PROTECTED = {
 WEAPONS = {
     ("swordsman", 3): [],
     ("knight", 2): [
-        [(81, 2), (85, 3), (70, 29), (64, 40), (59, 49),
-         (57, 47), (61, 40), (67, 28)],  # bright sword, clear of the cloth behind its hilt
+        [(81, 2), (85, 3), (70, 30), (66, 38), (63, 46),
+         (60, 50), (58, 48), (62, 41), (65, 34), (68, 28)],  # blade and its red outer edge
     ],
 }
 
@@ -120,6 +124,21 @@ def weapon_pixels(size: tuple[int, int], unit: str, facing: int) -> np.ndarray:
     return np.asarray(weapon) > 0
 
 
+def sword_tip_pixels(colour: np.ndarray) -> np.ndarray:
+    """Find the Knight's isolated blade tip above the rider in this walk facing."""
+    upper = colour[:, :, 3] >= 32
+    upper[12:, :] = False
+    components, count = label(upper, structure=np.ones((3, 3), dtype=bool))
+    candidates = []
+    for component in range(1, count + 1):
+        ys, xs = np.where(components == component)
+        if len(xs) >= 10 and xs.min() >= 69 and ys.min() <= 6:
+            candidates.append((xs.mean(), component))
+    if not candidates:
+        raise ValueError("Knight sword tip was not found in the walking frame")
+    return components == max(candidates)[1]
+
+
 def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: int,
                    style: str = "inverse") -> np.ndarray:
     if style not in {"inverse", "uniform"}:
@@ -152,6 +171,8 @@ def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: 
     result[:, :, 0] = np.where(protected_roi, original[:, :, 0],
                                result[:, :, 0]).astype(np.uint8)
     result[:, :, 0][weapon_pixels(size, unit, facing)] = 0
+    if unit == "knight":
+        result[:, :, 0][sword_tip_pixels(colour)] = 0
     return result
 
 

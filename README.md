@@ -35,11 +35,13 @@ colour. The barding includes the white upper covering above the rear cross,
 its lower edges, and the covering over the horse's neck and head. Neutral
 white fabric is added to the native owner-colour mask while leather tack,
 the sword, armored arm, horse legs, and the dark bridle stay outside it.
-The chest mask begins below the Swordsman's aventail rim, with a separate
-narrow strip at the tabard's right arm join. On the Knight, the one-pixel cloth
-seam beside the protected forearm and the cloth behind the saddle are
-included; the sword has its own tighter exclusion mask. The grey shoulder
-armor remains grey. Pale, partially transparent pixels along the horse
+The Swordsman's chest mask curves below the aventail; two small shoulder
+cloth regions are bounded separately, and the lower mail edge is protected.
+The Knight's torso mask follows the inner edge of the armored arm and the
+cloth behind the saddle remains included. The sword has a separate exclusion
+that follows its outer edge through the torso; its isolated upper tip is
+located in each walking frame. The grey shoulder armor
+remains grey. Pale, partially transparent pixels along the horse
 covering's outline are included where they belong to the barding.
 
 The native mask already contains the team-coloured crosses. The `uniform`
@@ -64,8 +66,8 @@ barding. The rider's outer red trim stays team-coloured. Inspect
 `out/walk-layered/swordsman-walk.gif` and `knight-walk.gif`; each compares stock
 red on the left with the layered mask on the right. The contact sheets show all
 32 source and candidate frames. The generator checks the Knight cross cutout,
-the Swordsman's native cross alpha, protected Knight armor and hoof pixels,
-the sword exclusion, and byte-identical
+the Swordsman's native cross alpha, protected mail, armor, and hoof pixels,
+the sword exclusion and tip, and byte-identical
 mask G/B/A.
 `--style uniform` saves the solid-colour cloth layer separately for inspection.
 

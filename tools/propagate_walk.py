@@ -17,7 +17,7 @@ from scipy.ndimage import label
 
 from concept_frames import (cut_out_cross, fill_barding_pinholes,
                             mask_for_frame, native_cross_pixels, protected_pixels,
-                            weapon_pixels)
+                            sword_tip_pixels, weapon_pixels)
 from prototype_masks import PALETTE, simulate
 
 CANVAS = 256
@@ -125,12 +125,14 @@ def main() -> None:
                 mask_canvas[weapon_canvas > 0] = 0
                 mask_canvas[colour_canvas[:, :, 3] < 32] = 0
             cloth_r = take(mask_canvas, record).copy()
+            local_protected = take(protected_canvas, record) > 0
             if unit == "knight":
                 cloth_r = fill_barding_pinholes(colour, cloth_r)
-                local_protected = take(protected_canvas, record) > 0
                 cloth_r[local_protected] = native[:, :, 0][local_protected]
                 local_weapon = take(weapon_canvas, record) > 0
                 cloth_r[local_weapon] = 0
+                tip = sword_tip_pixels(colour)
+                cloth_r[tip] = 0
                 mask_canvas = put(cloth_r[:, :, None], record, 1)[:, :, 0]
             final = native.copy()
             if args.style == "inverse":
@@ -156,11 +158,15 @@ def main() -> None:
             if not np.array_equal(final[:, :, 1:], native[:, :, 1:]):
                 raise AssertionError(f"Native non-team mask channels changed: {name}")
             if unit == "knight":
-                armor_or_hoof = local_protected & ~local_weapon
-                if np.any(cloth_r[armor_or_hoof] != native[:, :, 0][armor_or_hoof]):
-                    raise AssertionError(f"Protected armor or hoof gained team tint: {name}")
+                protected_check = local_protected & ~local_weapon
+            else:
+                protected_check = local_protected
+            if np.any(cloth_r[protected_check] != native[:, :, 0][protected_check]):
+                raise AssertionError(f"Protected armor or mail gained team tint: {name}")
             if unit == "knight" and np.any(final[:, :, 0][local_weapon] != 0):
                 raise AssertionError(f"Knight sword gained team tint: {name}")
+            if unit == "knight" and np.any(final[:, :, 0][tip] != 0):
+                raise AssertionError(f"Knight sword tip gained team tint: {name}")
             Image.fromarray(final, "RGBA").save(args.out / f"{name}_m.png")
             sequence.append((record, colour, native, final))
             metrics.append({"name": name, "phase": phase, "style": args.style,
