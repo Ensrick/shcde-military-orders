@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy.ndimage import binary_dilation, label
+from scipy.ndimage import binary_closing, binary_dilation, label
 
 from prototype_masks import PALETTE, simulate
 
@@ -24,10 +24,10 @@ GARMENTS = {
         [(58, 42), (70, 42), (69, 50), (56, 53)],  # waist around belt
         [(51, 46), (80, 45), (91, 48), (95, 57), (85, 69),
          (50, 70)],  # rider skirt and the white flap beside the shield
-        [(17, 42), (31, 39), (44, 42), (53, 54), (54, 79), (50, 94),
-         (49, 117), (39, 126), (11, 125), (4, 105), (10, 73)],  # entire rear caparison
-        [(66, 78), (83, 77), (94, 84), (96, 98), (95, 132),
-         (84, 136), (60, 136), (55, 113)],  # front caparison, including lower hem
+        [(16, 40), (31, 38), (45, 40), (54, 53), (55, 79), (51, 95),
+         (50, 118), (40, 128), (9, 127), (2, 106), (8, 72)],  # rear caparison and outer hem
+        [(65, 77), (84, 76), (96, 83), (98, 98), (98, 133),
+         (86, 138), (59, 138), (53, 114)],  # front caparison and outer hem
         [(82, 63), (93, 60), (108, 63), (117, 75), (108, 96),
          (93, 103), (79, 92), (77, 78)],  # covering over neck
         [(110, 61), (121, 60), (133, 67), (137, 80), (133, 95),
@@ -39,6 +39,8 @@ PROTECTED = {
     ("swordsman", 3): [],
     ("knight", 2): [
         [(47, 17), (54, 18), (55, 39), (50, 48), (46, 45)],  # armored forearm
+        [(80, 2), (85, 3), (64, 40), (59, 51), (55, 54),
+         (53, 50), (57, 44), (65, 30)],  # exposed sword blade and hilt
         [(10, 114), (23, 115), (24, 148), (3, 151)],  # rear hoof below the caparison
     ],
 }
@@ -57,7 +59,8 @@ def native_cross_pixels(colour: np.ndarray, original: np.ndarray, unit: str) -> 
         if unit == "swordsman":
             is_cross = len(ys) >= 15 and ys.mean() < colour.shape[0] * 0.55
         else:
-            is_cross = len(ys) >= 180 or (len(ys) >= 10 and ys.mean() < colour.shape[0] * 0.35)
+            # Small marks low on the rider are tabard-edge trim, not crosses.
+            is_cross = len(ys) >= 180 or (len(ys) >= 10 and ys.mean() < colour.shape[0] * 0.24)
         if is_cross:
             selected |= part
     # The Swordsman's cross is small, so expanding beyond the native team mask
@@ -81,19 +84,36 @@ def cut_out_cross(team_r: np.ndarray, original_r: np.ndarray,
     return result
 
 
+def fill_barding_pinholes(colour: np.ndarray, team_r: np.ndarray) -> np.ndarray:
+    """Close isolated pale pixels inside the Knight's caparison and lower edge."""
+    rgb = colour[:, :, :3].astype(np.int16)
+    neutral = (rgb.min(axis=2) >= 49) & ((rgb.max(axis=2) - rgb.min(axis=2)) <= 64)
+    yy, xx = np.indices(team_r.shape)
+    lower_barding = (yy >= colour.shape[0] * 0.37) & (xx < colour.shape[1] * 0.75)
+    closed = binary_closing(team_r >= 128, structure=np.ones((3, 3), dtype=bool))
+    pinholes = closed & (team_r < 128) & neutral & (colour[:, :, 3] >= 32) & lower_barding
+    result = team_r.copy()
+    result[pinholes] = 255
+    return result
+
+
+def protected_pixels(size: tuple[int, int], unit: str, facing: int) -> np.ndarray:
+    protected = Image.new("L", size, 0)
+    for polygon in PROTECTED[unit, facing]:
+        ImageDraw.Draw(protected).polygon(polygon, fill=255)
+    return np.asarray(protected) > 0
+
+
 def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: int,
                    style: str = "inverse") -> np.ndarray:
     if style not in {"inverse", "uniform"}:
         raise ValueError(f"Unknown colour style: {style}")
     size = (colour.shape[1], colour.shape[0])
     garment = Image.new("L", size, 0)
-    protected = Image.new("L", size, 0)
     for polygon in GARMENTS[unit, facing]:
         ImageDraw.Draw(garment).polygon(polygon, fill=255)
-    for polygon in PROTECTED[unit, facing]:
-        ImageDraw.Draw(protected).polygon(polygon, fill=255)
     roi = np.asarray(garment) > 0
-    protected_roi = np.asarray(protected) > 0
+    protected_roi = protected_pixels(size, unit, facing)
     rgb = colour[:, :, :3].astype(np.int16)
     low = rgb.min(axis=2)
     spread = rgb.max(axis=2) - low
@@ -105,10 +125,13 @@ def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: 
     # off team tint precisely where the original mask already marks a cross.
     # The untouched source RGB underneath those pixels is white.
     result[:, :, 0] = np.where(selected, 255, original[:, :, 0]).astype(np.uint8)
+    if unit == "knight":
+        result[:, :, 0] = fill_barding_pinholes(colour, result[:, :, 0])
     if style == "inverse":
         result[:, :, 0] = cut_out_cross(result[:, :, 0], original[:, :, 0],
                                         native_cross_pixels(colour, original, unit), unit)
-    result[:, :, 0] = np.where(protected_roi, 0, result[:, :, 0]).astype(np.uint8)
+    result[:, :, 0] = np.where(protected_roi, original[:, :, 0],
+                               result[:, :, 0]).astype(np.uint8)
     return result
 
 

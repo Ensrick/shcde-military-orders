@@ -35,6 +35,8 @@ colour. The barding includes the white upper covering above the rear cross,
 its lower edges, and the covering over the horse's neck and head. Neutral
 white fabric is added to the native owner-colour mask while leather tack,
 the sword, armored arm, horse legs, and the dark bridle stay outside it.
+The small pale strips on both units' shoulders follow the grey armor in the
+source sprite, so they remain grey.
 
 The native mask already contains the team-coloured crosses. The `uniform`
 preview shows the cloth layer with those cross pixels still tinted. For the
@@ -52,11 +54,14 @@ phases for each unit**, in the same facing as the hand-bounded pose (Swordsman
 facing 3, Knight facing 2). It aligns frames by native pivots, propagates the
 solid cloth mask with optical flow, then cuts out the white cross from each
 target frame's own native red mask. It also traces the Swordsman's hem trim
-to keep new colour off his legs. Inspect
+to keep new colour off his legs, carries a separate protection mask along the
+Knight's moving sword and armor, and closes isolated pale pinholes inside the
+barding. The rider's outer red trim stays team-coloured. Inspect
 `out/walk-layered/swordsman-walk.gif` and `knight-walk.gif`; each compares stock
 red on the left with the layered mask on the right. The contact sheets show all
 32 source and candidate frames. The generator checks the Knight cross cutout,
-the Swordsman's native cross alpha, and that mask G/B/A remain byte-identical.
+the Swordsman's native cross alpha, protected Knight pixels, and byte-identical
+mask G/B/A.
 `--style uniform` saves the solid-colour cloth layer separately for inspection.
 
 This is a **walking-direction art proof**, not a complete or installed mod.
