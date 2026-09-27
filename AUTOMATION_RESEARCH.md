@@ -89,15 +89,17 @@ directly to the 16 matching walking phases, and make an enlarged review animatio
   --out out\review-knight-walk-current\head-red-ear-muzzle.gif
 ```
 
-The direct transfer removed 64–70 mask pixels per phase and kept the native
+The direct transfer removed 70–76 mask pixels per phase and kept the native
 crosses unchanged. Sequential optical flow visibly drifted near the eye in
 the rejected full-face trial, so `direct` is the default. The enlarged
 four-phase sheet is
 `out/review-knight-walk-current/head-red-ear-muzzle-contact.png`.
 The user's phase-10 "before" eye socket is the visual reference. The current
-candidate selects the long ear, only the dark pixels of the shorter ear behind
-it on the image's left, and the muzzle tip. A broad polygon exposed white head
-pixels beneath that second ear; the narrowed edit avoids those pixels. Its
+candidate selects the long ear, the dark pixels and one bright horizontal row
+of the shorter ear behind it on the image's left, and the muzzle tip. The
+shorter ear's bright row is specified as an exact pixel run. A broad polygon
+exposed white head pixels beneath that second ear; the narrowed edit avoids
+those pixels. Its
 four-panel source/selection comparison is
 `out/review-knight-walk-current/head-selection-review.png`.
 Other facings and actions still need their own review.
