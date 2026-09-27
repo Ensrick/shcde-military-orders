@@ -3,7 +3,7 @@
 This is the first visual proof for an optional Swordsman and Knight colour scheme.
 The **same native units** keep their combat, recruitment, animation timing, and
 owner colour. The intended change is a different team-colour mask: white fabric
-receives the owner's colour; the existing crosses and trim are left white.
+and tunic trim receive the owner's colour; the existing crosses become white.
 Changing the cross silhouette into a Knights of Saint John / Hospitaller cross is
 a later art pass.
 
@@ -28,28 +28,46 @@ another mod. This is an implementation contract, **not an installed plugin**.
 
 ## Current art proof
 
-`tools/concept_frames.py` produces `out/concept/inverse-colour-concept.png` from
-the local game's extracted native sprite and mask pairs. It hand-bounds one
-Swordsman facing and one Knight facing, so it can show the intended colours
-without tinting armor or the horse. The native sprite RGB, silhouette, pivot,
-and mask G/B/A are preserved. Red and blue are synthetic previews using the
-game's audited team-colour formula. The cross shape remains native.
+`tools/concept_frames.py` hand-bounds one Swordsman pose and one Knight pose.
+It colours the Swordsman's chest, skirt, hem trim, and cloth around the belt;
+the Knight's tabard and both hanging sections of horse barding take the owner
+colour. The crosses become white. The sword, armored arm, horse's exposed rump,
+shoulder, head, and legs stay outside the new cloth mask. The native sprite RGB,
+silhouette, pivot, and mask G/B/A are preserved. Red and blue in
+`out/concept/inverse-colour-concept.png` are synthetic previews using the game's
+audited team-colour formula. The cross silhouette remains native.
 
-Run with the project virtual environment and a local extraction of `body_swordsman-3`
-and `body_knight-2` colour and `_m` mask PNGs:
+`tools/propagate_walk.py` now carries that corrected mask through **16 walking
+phases for each unit**, in the same facing as the hand-bounded pose (Swordsman
+facing 3, Knight facing 2). It aligns frames by native pivots, propagates cloth
+with optical flow, rebuilds each white cross from that frame's native red mask,
+and traces the Swordsman's hem trim to keep new colour off his legs. Inspect
+`out/walk-direct/swordsman-walk.gif` and `knight-walk.gif`; each compares stock
+red on the left with the inverse mask on the right. The contact sheets show all
+32 source and candidate frames. The generator asserts that every classified
+cross has zero owner-colour pixels and that mask G/B/A remain byte-identical.
+
+This is a **walking-direction art proof**, not a complete or installed mod.
+Other facings, attacks, death, and alternate sprites still need authored and
+reviewed masks. The map/player config below is a planned runtime contract; no
+hook currently loads it. The previews do not establish that every animation
+will look correct in game.
+
+Extract the walking frames from your local game, then regenerate the preview:
 
 ```powershell
-.\.venv\Scripts\python.exe tools\concept_frames.py --native <directory-with-native-pairs>
+.\.venv\Scripts\python.exe tools\extract_walk_samples.py --resources "<game-data>/resources.assets"
+.\.venv\Scripts\python.exe tools\concept_frames.py --native out\source\walk
+.\.venv\Scripts\python.exe tools\propagate_walk.py --mode direct --out out\walk-direct
 ```
 
 `tools/prototype_masks.py` is a **rejected automatic segmentation experiment**.
 Its eight-facing sheets show why a brightness-based mask cannot be used for the
 mod: it colours bright weapon and armor pixels and portions of the white horse.
-Do not install its output. The approved path to a game-ready build is to author
-or accurately propagate cloth masks over the complete Swordsman and Knight
-normal/alternate animation frames, check all facings and action blocks, then
-build the per-map/per-player runtime hook. No game files were changed by this
-study.
+Do not install its output. A game-ready build still needs cloth masks for the
+complete Swordsman and Knight animation sets, visual review of every facing
+and action, and the per-map/per-player runtime hook. No game files were changed
+by this study.
 
 The local extraction used for this study is in the paused Ranger project's
 ignored `output/color-detail-review/native-military` directory. This project
