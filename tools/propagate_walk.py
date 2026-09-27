@@ -16,7 +16,8 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import label
 
 from concept_frames import (cut_out_cross, fill_barding_pinholes,
-                            mask_for_frame, native_cross_pixels, protected_pixels)
+                            mask_for_frame, native_cross_pixels, protected_pixels,
+                            weapon_pixels)
 from prototype_masks import PALETTE, simulate
 
 CANVAS = 256
@@ -88,8 +89,8 @@ def main() -> None:
     metrics = []
     for unit, facing in WALKS.items():
         sequence = []
-        prev_gray = prev_mask = prev_protected = None
-        anchor_gray = anchor_mask = anchor_protected = None
+        prev_gray = prev_mask = prev_protected = prev_weapon = None
+        anchor_gray = anchor_mask = anchor_protected = anchor_weapon = None
         for phase in range(16):
             name = f"body_{unit}-{facing + 8 * phase}"
             record = records[name]
@@ -105,23 +106,31 @@ def main() -> None:
                 protected = protected_pixels((colour.shape[1], colour.shape[0]), unit, facing)
                 protected_canvas = put(protected.astype(np.uint8)[:, :, None], record, 1)[:, :, 0]
                 anchor_protected = protected_canvas.copy()
+                weapon = weapon_pixels((colour.shape[1], colour.shape[0]), unit, facing)
+                weapon_canvas = put(weapon.astype(np.uint8)[:, :, None], record, 1)[:, :, 0]
+                anchor_weapon = weapon_canvas.copy()
             else:
                 # Backward flow maps each target pixel to its source frame.
                 source_gray = anchor_gray if args.mode == "direct" else prev_gray
                 source_mask = anchor_mask if args.mode == "direct" else prev_mask
                 source_protected = anchor_protected if args.mode == "direct" else prev_protected
+                source_weapon = anchor_weapon if args.mode == "direct" else prev_weapon
                 flow = cv2.calcOpticalFlowFarneback(gray, source_gray, None,
                                                     0.5, 5, 21, 4, 7, 1.5, 0)
                 mask_canvas = remap(source_mask, flow)
                 protected_canvas = remap(source_protected, flow)
+                weapon_canvas = remap(source_weapon, flow)
                 mask_canvas = np.maximum(mask_canvas, native_canvas[:, :, 0])
                 mask_canvas[protected_canvas > 0] = native_canvas[:, :, 0][protected_canvas > 0]
+                mask_canvas[weapon_canvas > 0] = 0
                 mask_canvas[colour_canvas[:, :, 3] < 32] = 0
             cloth_r = take(mask_canvas, record).copy()
             if unit == "knight":
                 cloth_r = fill_barding_pinholes(colour, cloth_r)
                 local_protected = take(protected_canvas, record) > 0
                 cloth_r[local_protected] = native[:, :, 0][local_protected]
+                local_weapon = take(weapon_canvas, record) > 0
+                cloth_r[local_weapon] = 0
                 mask_canvas = put(cloth_r[:, :, None], record, 1)[:, :, 0]
             final = native.copy()
             if args.style == "inverse":
@@ -146,15 +155,19 @@ def main() -> None:
                     raise AssertionError(f"Cross cutout does not match native mask: {name}")
             if not np.array_equal(final[:, :, 1:], native[:, :, 1:]):
                 raise AssertionError(f"Native non-team mask channels changed: {name}")
-            if unit == "knight" and np.any(cloth_r[local_protected] != native[:, :, 0][local_protected]):
-                raise AssertionError(f"Protected weapon, armor, or hoof gained team tint: {name}")
+            if unit == "knight":
+                armor_or_hoof = local_protected & ~local_weapon
+                if np.any(cloth_r[armor_or_hoof] != native[:, :, 0][armor_or_hoof]):
+                    raise AssertionError(f"Protected armor or hoof gained team tint: {name}")
+            if unit == "knight" and np.any(final[:, :, 0][local_weapon] != 0):
+                raise AssertionError(f"Knight sword gained team tint: {name}")
             Image.fromarray(final, "RGBA").save(args.out / f"{name}_m.png")
             sequence.append((record, colour, native, final))
             metrics.append({"name": name, "phase": phase, "style": args.style,
                             "newTeamPixels": int((final[:, :, 0] >= 128).sum()),
                             "nativeTeamPixels": int((native[:, :, 0] >= 128).sum()),
                             "nonTeamChannelsExact": bool(np.array_equal(final[:, :, 1:], native[:, :, 1:]))})
-            prev_gray, prev_mask, prev_protected = gray, mask_canvas, protected_canvas
+            prev_gray, prev_mask, prev_protected, prev_weapon = gray, mask_canvas, protected_canvas, weapon_canvas
 
         cell_w, cell_h = 320, 280
         sheet = Image.new("RGB", (cell_w * 8, cell_h * 4), (92, 92, 87))

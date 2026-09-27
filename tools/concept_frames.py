@@ -15,20 +15,20 @@ from prototype_masks import PALETTE, simulate
 
 GARMENTS = {
     ("swordsman", 3): [
-        [(10, 29), (26, 29), (30, 36), (28, 43), (11, 43), (9, 37)],  # chest
+        [(10, 30), (26, 30), (30, 36), (28, 43), (11, 43), (9, 37)],  # chest below aventail
         [(10, 41), (29, 41), (31, 50), (9, 50)],  # cloth bordering belt
         [(9, 47), (32, 47), (37, 71), (34, 79), (10, 77), (7, 69)],  # tabard and hem
     ],
     ("knight", 2): [
-        [(58, 30), (69, 30), (69, 40), (66, 44), (57, 43)],  # chest, inside the armored arm
+        [(56, 29), (69, 29), (69, 40), (66, 44), (56, 43)],  # tabard below aventail and beside arm
         [(58, 42), (70, 42), (69, 50), (56, 53)],  # waist around belt
         [(51, 46), (80, 45), (91, 48), (95, 57), (85, 69),
          (50, 70)],  # rider skirt and the white flap beside the shield
-        [(16, 40), (31, 38), (45, 40), (54, 53), (55, 79), (51, 95),
-         (50, 118), (40, 128), (9, 127), (2, 106), (8, 72)],  # rear caparison and outer hem
-        [(65, 77), (84, 76), (96, 83), (98, 98), (98, 133),
+        [(16, 40), (31, 38), (45, 38), (55, 48), (55, 79), (51, 95),
+         (50, 118), (40, 128), (9, 127), (2, 106), (7, 72)],  # rear caparison and outer hem
+        [(65, 77), (84, 76), (96, 83), (99, 98), (100, 133),
          (86, 138), (59, 138), (53, 114)],  # front caparison and outer hem
-        [(82, 63), (93, 60), (108, 63), (117, 75), (108, 96),
+        [(82, 63), (93, 59), (108, 60), (117, 75), (108, 96),
          (93, 103), (79, 92), (77, 78)],  # covering over neck
         [(110, 61), (121, 60), (133, 67), (137, 80), (133, 95),
          (121, 100), (111, 91), (105, 76)],  # covering over head and face
@@ -38,10 +38,16 @@ GARMENTS = {
 PROTECTED = {
     ("swordsman", 3): [],
     ("knight", 2): [
-        [(47, 17), (54, 18), (55, 39), (50, 48), (46, 45)],  # armored forearm
-        [(80, 2), (85, 3), (64, 40), (59, 51), (55, 54),
-         (53, 50), (57, 44), (65, 30)],  # exposed sword blade and hilt
+        [(47, 17), (54, 18), (54, 37), (51, 41), (47, 40)],  # armored forearm ends above horse cloth
         [(10, 114), (23, 115), (24, 148), (3, 151)],  # rear hoof below the caparison
+    ],
+}
+
+WEAPONS = {
+    ("swordsman", 3): [],
+    ("knight", 2): [
+        [(81, 2), (85, 3), (70, 29), (64, 40), (59, 49),
+         (57, 47), (61, 40), (67, 28)],  # bright sword, clear of the cloth behind its hilt
     ],
 }
 
@@ -104,6 +110,13 @@ def protected_pixels(size: tuple[int, int], unit: str, facing: int) -> np.ndarra
     return np.asarray(protected) > 0
 
 
+def weapon_pixels(size: tuple[int, int], unit: str, facing: int) -> np.ndarray:
+    weapon = Image.new("L", size, 0)
+    for polygon in WEAPONS[unit, facing]:
+        ImageDraw.Draw(weapon).polygon(polygon, fill=255)
+    return np.asarray(weapon) > 0
+
+
 def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: int,
                    style: str = "inverse") -> np.ndarray:
     if style not in {"inverse", "uniform"}:
@@ -119,7 +132,10 @@ def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: 
     spread = rgb.max(axis=2) - low
     # Add neutral fabric within these two known poses. The native cross and trim
     # pixels already belong to the owner-colour mask.
-    selected = roi & (low >= 49) & (spread <= 64) & (colour[:, :, 3] >= 64)
+    # Keep partially transparent cloth pixels at the outline so a pale fringe
+    # does not remain between the caparison and the background.
+    edge_alpha = 32 if unit == "knight" else 64
+    selected = roi & (low >= 49) & (spread <= 64) & (colour[:, :, 3] >= edge_alpha)
     result = original.copy()
     # Form a solid team-colour cloth layer first. The inverse style then turns
     # off team tint precisely where the original mask already marks a cross.
@@ -132,6 +148,7 @@ def mask_for_frame(colour: np.ndarray, original: np.ndarray, unit: str, facing: 
                                         native_cross_pixels(colour, original, unit), unit)
     result[:, :, 0] = np.where(protected_roi, original[:, :, 0],
                                result[:, :, 0]).astype(np.uint8)
+    result[:, :, 0][weapon_pixels(size, unit, facing)] = 0
     return result
 
 
