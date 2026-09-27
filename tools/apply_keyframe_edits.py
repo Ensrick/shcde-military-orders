@@ -40,13 +40,7 @@ def main() -> None:
     cross = native_cross_pixels(colour, native, unit)
     for index, operation in enumerate(plan["operations"], 1):
         selection = Image.new("L", (original.shape[1], original.shape[0]), 0)
-        if "polygon" in operation:
-            ImageDraw.Draw(selection).polygon(operation["polygon"], fill=255)
-        elif "runs" in operation:
-            for y, x_start, x_end in operation["runs"]:
-                ImageDraw.Draw(selection).line((x_start, y, x_end, y), fill=255)
-        else:
-            raise ValueError(f"Operation {index} needs polygon or runs")
+        ImageDraw.Draw(selection).polygon(operation["polygon"], fill=255)
         selected = (np.asarray(selection) > 0) & (colour[:, :, 3] >= 32)
         if "max_luma" in operation:
             rgb = colour[:, :, :3].astype(np.float32)

@@ -22,11 +22,6 @@
       "polygon": [[110, 63], [112, 62], [118, 63], [122, 64],
                   [122, 66], [111, 66]],
       "max_luma": 120
-    },
-    {
-      "action": "remove",
-      "reason": "Extend the horizontal right ear through its bright middle row, while leaving the forehead and eye pixels below covered.",
-      "runs": [[65, 113, 118]]
     }
   ]
 }
