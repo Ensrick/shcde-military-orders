@@ -18,9 +18,10 @@
     },
     {
       "action": "remove",
-      "reason": "Keep the horse's right ear neutral; it lies behind the long ear on the image's left.",
-      "polygon": [[110, 64], [112, 62], [116, 63], [120, 64],
-                  [121, 65], [118, 66], [113, 66]]
+      "reason": "Keep only the dark right-ear pixels neutral, without exposing the bright head beneath it.",
+      "polygon": [[110, 63], [112, 62], [118, 63], [122, 64],
+                  [122, 66], [111, 66]],
+      "max_luma": 120
     }
   ]
 }

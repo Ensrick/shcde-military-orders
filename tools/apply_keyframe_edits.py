@@ -42,6 +42,10 @@ def main() -> None:
         selection = Image.new("L", (original.shape[1], original.shape[0]), 0)
         ImageDraw.Draw(selection).polygon(operation["polygon"], fill=255)
         selected = (np.asarray(selection) > 0) & (colour[:, :, 3] >= 32)
+        if "max_luma" in operation:
+            rgb = colour[:, :, :3].astype(np.float32)
+            luma = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+            selected &= luma <= operation["max_luma"]
         if np.any(selected & cross):
             raise ValueError(f"Operation {index} touches the native cross")
         if operation["action"] == "remove":
