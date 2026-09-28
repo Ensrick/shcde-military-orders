@@ -96,11 +96,14 @@ automatic masks need further art correction and review, not game installation.
 `handoff-report.json` identifies the origin of each draft. The originally
 drawn Knight cross remains the reference; no replacement cross is used.
 
-The [automation research](AUTOMATION_RESEARCH.md) records why one-shot pixel
-segmentation was rejected and documents a keyframe-correction tool. It uses
-native pivots and optical flow to carry one mask correction through a matching
-animation sequence. The Knight walking-cycle pilot reached all 16 phases;
-the complete sprite set still needs keyframes and visual review.
+The [automation research](AUTOMATION_RESEARCH.md) records the failed color and
+pixel classifiers and a local SAM 2.1 pilot. Prompted SAM 2 masks separated
+large Knight barding panels and Swordsman cloth in selected frames, then
+tracked both units' cloth regions across 16 walking phases. A second Swordsman
+anchor corrected a tracked mask that had reached the moving sword. The tiny
+horse ear remains unresolved; the previous pixel-by-pixel correction was
+rejected. Other facings and actions still need model-assisted proposals and
+review.
 
 Extract the walking frames from your local game, then regenerate the preview:
 
