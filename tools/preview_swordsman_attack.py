@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from concept_frames import cut_out_cross, native_cross_pixels
 from prototype_masks import PALETTE, simulate
+from swordsman_sword_motion_spots import spot_masks
 
 
 ROOT = Path("out/photoshop-handoff")
@@ -88,10 +89,10 @@ def main() -> None:
             ROOT / "swordsman" / "native-mask" / f"{name}.png").convert("RGBA"))
         empty = np.zeros(colour.shape[:2], dtype=bool)
         chest = (load_region(track, name, "chest") if start != 248 else
-                 empty)
+                 empty.copy())
         skirt = load_region(track, name, "skirt")
         shield = (load_region(track, name, "shield") if start in
-                  (152, 176, 200, 296) else empty)
+                  (152, 176, 200, 296) else empty.copy())
         if start == 296:
             # The fast turn makes the tracked tunic jump to the steel helmet
             # and the shield track can jump there too. The broad color draft
@@ -113,6 +114,15 @@ def main() -> None:
             elif chest.sum() < 300:
                 yy = np.indices(chest.shape)[0]
                 chest &= yy >= chest_bottom - 16
+        rough_for_spot = None
+        if start == 248 and name == "body_swordsman-256":
+            rough_for_spot = np.asarray(Image.open(
+                ROOT / "swordsman" / "draft-team-mask" / f"{name}.png"
+            ).convert("RGBA"))[:, :, 0]
+        extra_cloth, extra_shield = spot_masks(
+            int(name.rsplit("-", 1)[1]), colour, rough_for_spot)
+        chest |= extra_cloth
+        shield |= extra_shield
         if not (colour.shape[:2] == native.shape[:2] == chest.shape ==
                 skirt.shape == shield.shape):
             raise ValueError(f"Mask size differs for {name}")
@@ -124,6 +134,12 @@ def main() -> None:
         cross = native_cross_pixels(colour, native, "swordsman")
         team[:, :, 0] = cut_out_cross(team[:, :, 0], native[:, :, 0],
                                       cross, "swordsman")
+        if name == "body_swordsman-274":
+            # Its chest cross sits below the old y<62 detector threshold.
+            # Keep the native solid marking white without selecting the hem.
+            yy = np.indices(chest.shape)[0]
+            team[:, :, 0][(native[:, :, 0] >= 128) & chest &
+                           (yy < int(np.where(skirt)[0].min()))] = 0
         shield_cross = painted_shield & (native[:, :, 0] > 0)
         team[:, :, 0][shield_cross] = np.minimum(
             team[:, :, 0][shield_cross], 255 - native[:, :, 0][shield_cross])

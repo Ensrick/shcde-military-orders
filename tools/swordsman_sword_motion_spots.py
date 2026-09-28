@@ -1,0 +1,55 @@
+"""Small, source-pixel spot corrections for the Swordsman sword-motion draft."""
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+
+# Coordinates are in each original sprite, not in the enlarged review sheets.
+# Limit each polygon by source color and alpha so nearby leather or background
+# pixels cannot enter the team channel.
+SPOTS = {
+    247: {"cloth": [
+        ([(13, 65), (16, 65), (16, 71), (13, 71)], 95, 45),
+    ]},
+    256: {"cloth": [
+        ([(44, 40), (50, 40), (54, 43), (54, 57),
+          (52, 59), (43, 59), (42, 53)], 75, 55),
+    ]},
+    274: {"cloth": [
+        ([(22, 89), (26, 89), (26, 95), (22, 95)], 95, 45),
+        ([(42, 89), (46, 89), (46, 94), (42, 94)], 95, 45),
+    ]},
+    319: {
+        "cloth": [
+            ([(27, 39), (31, 38), (47, 39), (49, 43),
+              (49, 48), (27, 48)], 100, 50),
+            ([(27, 35), (30, 34), (34, 39), (31, 42), (27, 41)], 110, 45),
+        ],
+        "shield": [
+            ([(8, 35), (16, 35), (18, 43), (18, 50),
+              (15, 50), (8, 45), (7, 40)], 75, 55),
+        ],
+    },
+}
+
+
+def spot_masks(index: int, source: np.ndarray, rough: np.ndarray | None = None
+               ) -> tuple[np.ndarray, np.ndarray]:
+    """Return cloth and shield additions for one native-size sprite."""
+    height, width = source.shape[:2]
+    cloth = np.zeros((height, width), dtype=bool)
+    shield = np.zeros_like(cloth)
+    rgb = source[:, :, :3].astype(np.int16)
+    low = rgb.min(axis=2)
+    spread = rgb.max(axis=2) - low
+    visible = source[:, :, 3] >= 32
+    for key, target in (("cloth", cloth), ("shield", shield)):
+        for polygon, min_low, max_spread in SPOTS.get(index, {}).get(key, []):
+            selected = Image.new("L", (width, height), 0)
+            ImageDraw.Draw(selected).polygon(polygon, fill=255)
+            chosen = ((np.asarray(selected) > 0) & visible &
+                      (low >= min_low) & (spread <= max_spread))
+            if index == 256 and rough is not None:
+                chosen &= rough >= 64
+            target |= chosen
+    return cloth, shield

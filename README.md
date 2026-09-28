@@ -149,6 +149,13 @@ shield proposals with the earlier broad draft to prevent the fast-turning
 tracker from colouring the steel helmet. Other animations, Knight actions,
 and the runtime map/player hook still need work.
 
+`tools/swordsman_sword_motion_spots.py` applies small source-pixel corrections
+to sprites 247, 256, 274, and 319: belt-adjacent cloth, the exposed 256 chest,
+and the 319 tabard shoulder and shield tip. Sprite 274 also restores the
+existing solid chest-cross pixels to white below the older cross detector's
+height cutoff. Regenerating the affected numbered sheets and GIFs and running
+`tools/package_swordsman_sword_motion.py` refreshes the 192-frame handoff ZIP.
+
 Extract the walking frames from your local game, then regenerate the preview:
 
 ```powershell

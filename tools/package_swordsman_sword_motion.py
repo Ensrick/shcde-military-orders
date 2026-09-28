@@ -12,12 +12,44 @@ OUT = Path("out/swordsman-sword-motion-review")
 STARTS = (128, 152, 176, 200, 224, 248, 272, 296)
 TILE = (230, 300)
 REPS = (0, 8, 16, 23)
+SPOT_FRAMES = ((247, 224), (256, 248), (274, 272), (319, 296))
 
 
 def preview_dir(start: int) -> Path:
     if start == 152:
         return Path("out/sam2-swordsman-attack-preview")
     return Path(f"out/sam2-swordsman-attack-{start}-preview")
+
+
+def spot_review() -> Image.Image:
+    """Place each original beside its corrected red preview."""
+    tile_w, tile_h = 600, 550
+    sheet = Image.new("RGB", (tile_w * 2, tile_h * 2), (55, 55, 55))
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default(size=19)
+    for index, (sprite_index, start) in enumerate(SPOT_FRAMES):
+        name = f"body_swordsman-{sprite_index}"
+        items = (
+            ("source", ROOT / "source" / f"{name}.png"),
+            ("revised red", preview_dir(start) / "review-frames" / f"{name}-red.png"),
+        )
+        for col, (label, path) in enumerate(items):
+            sprite = Image.open(path).convert("RGBA")
+            bounds = sprite.getchannel("A").getbbox()
+            if bounds is None:
+                raise ValueError(f"Empty preview: {name}")
+            crop = sprite.crop(bounds)
+            scale = min(4.0, 280 / crop.width, 500 / crop.height)
+            shown = crop.resize((round(crop.width * scale),
+                                 round(crop.height * scale)), Image.Resampling.NEAREST)
+            cell_x = (index % 2) * tile_w + col * (tile_w // 2)
+            cell_y = (index // 2) * tile_h
+            x = cell_x + (tile_w // 2 - shown.width) // 2
+            y = cell_y + tile_h - shown.height - 8
+            sheet.paste(shown, (x, y), shown)
+            draw.text((cell_x + 8, cell_y + 8), f"sprite {sprite_index} · {label}",
+                      fill=(255, 230, 150), font=font)
+    return sheet
 
 
 def main() -> None:
@@ -31,6 +63,8 @@ def main() -> None:
         "Each index group has a 24-frame GIF, numbered collage, mask collage,\n"
         "and the original sprite, native mask, revised team mask, red preview,\n"
         "5x preview, and preview source for every frame.\n"
+        "Spot corrections: sprites 247, 256, 274, and 319. Sprite 274 keeps\n"
+        "its existing chest cross white.\n"
         "These are draft art masks, not installed game assets. The 272-295\n"
         "group still needs shield-face inversion in several turning poses.\n"
         "The 296-319 group has pale tunic regions in some fast turns.\n"
@@ -89,8 +123,11 @@ def main() -> None:
                           f"{start}-{start + 23}  #{offset + 1:02d}  sprite {start + offset}",
                           fill=(255, 230, 150), font=font)
     overview.save(OUT / "overview-numbered.png")
+    spot_review().save(OUT / "spot-fixes-247-256-274-319.png")
     with ZipFile(archive_path, "a", compression=ZIP_DEFLATED) as archive:
         archive.write(OUT / "overview-numbered.png", "overview-numbered.png")
+        archive.write(OUT / "spot-fixes-247-256-274-319.png",
+                      "spot-fixes-247-256-274-319.png")
     print(f"Wrote {archive_path}")
 
 
