@@ -81,7 +81,21 @@ wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_ea
 wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_walk_tracking.py'
 wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_sword_occlusion.py'
 wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_walk_tracking.py --unit swordsman --sword-correction'
+wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_sword_tracking.py'
 ```
+
+The Swordsman cloth track still reached the diagonal sword in walking phases
+5–10. A separate SAM 2 sword track seeded from the broad `sword-box-2`
+proposal was rejected: it followed the tunic and removed large cloth areas.
+The narrower `sword-box-1` proposal follows the upper blade. The final trial
+subtracts that blade only in the six crossing poses, protects its dark outline,
+and extends the measured blade line down the chest in phases 8–10. The extension
+stops at the waist so dark folds in the skirt remain cloth. The close review is
+`out/sam2-sword-refined-trial/sword-before-after-detail.png`; all 16 resulting
+cloth masks and their contact sheet are in that same ignored directory. The
+six-pose comparison shows the blade returned to its source gray while the
+chest remains selected. This is a reviewed proposal for one facing's walking
+cycle, not a validated mask for the remaining sprite set.
 
 ## Working method
 

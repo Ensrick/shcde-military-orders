@@ -100,7 +100,10 @@ The [automation research](AUTOMATION_RESEARCH.md) records the failed color and
 pixel classifiers and a local SAM 2.1 pilot. Prompted SAM 2 masks separated
 large Knight barding panels and Swordsman cloth in selected frames, then
 tracked both units' cloth regions across 16 walking phases. A second Swordsman
-anchor corrected a tracked mask that had reached the moving sword. The tiny
+anchor corrected a tracked mask that had reached the moving sword. A narrower
+SAM 2 sword track now excludes the remaining blade pixels in that walking
+direction; its enlarged before/after review is
+`out/sam2-sword-refined-trial/sword-before-after-detail.png`. The tiny
 horse ear remains unresolved; the previous pixel-by-pixel correction was
 rejected. Other facings and actions still need model-assisted proposals and
 review.
