@@ -13,6 +13,7 @@ STARTS = (128, 152, 176, 200, 224, 248, 272, 296)
 TILE = (230, 300)
 REPS = (0, 8, 16, 23)
 SPOT_FRAMES = ((247, 224), (256, 248), (274, 272), (319, 296))
+SHIELD_FRAMES = ((176, 176), (316, 296))
 
 
 def preview_dir(start: int) -> Path:
@@ -21,13 +22,14 @@ def preview_dir(start: int) -> Path:
     return Path(f"out/sam2-swordsman-attack-{start}-preview")
 
 
-def spot_review() -> Image.Image:
+def spot_review(frames: tuple[tuple[int, int], ...]) -> Image.Image:
     """Place each original beside its corrected red preview."""
     tile_w, tile_h = 600, 550
-    sheet = Image.new("RGB", (tile_w * 2, tile_h * 2), (55, 55, 55))
+    sheet = Image.new("RGB", (tile_w * 2,
+                              tile_h * ((len(frames) + 1) // 2)), (55, 55, 55))
     draw = ImageDraw.Draw(sheet)
     font = ImageFont.load_default(size=19)
-    for index, (sprite_index, start) in enumerate(SPOT_FRAMES):
+    for index, (sprite_index, start) in enumerate(frames):
         name = f"body_swordsman-{sprite_index}"
         items = (
             ("source", ROOT / "source" / f"{name}.png"),
@@ -63,8 +65,9 @@ def main() -> None:
         "Each index group has a 24-frame GIF, numbered collage, mask collage,\n"
         "and the original sprite, native mask, revised team mask, red preview,\n"
         "5x preview, and preview source for every frame.\n"
-        "Spot corrections: sprites 247, 256, 274, and 319. Sprite 274 keeps\n"
-        "its existing chest cross white.\n"
+        "Spot corrections: sprites 176, 247, 256, 274, and 319.\n"
+        "Shield-face corrections: sprites 176 and 316.\n"
+        "Sprite 274 keeps its existing chest cross white.\n"
         "These are draft art masks, not installed game assets. The 272-295\n"
         "group still needs shield-face inversion in several turning poses.\n"
         "The 296-319 group has pale tunic regions in some fast turns.\n"
@@ -123,11 +126,14 @@ def main() -> None:
                           f"{start}-{start + 23}  #{offset + 1:02d}  sprite {start + offset}",
                           fill=(255, 230, 150), font=font)
     overview.save(OUT / "overview-numbered.png")
-    spot_review().save(OUT / "spot-fixes-247-256-274-319.png")
+    spot_review(SPOT_FRAMES).save(OUT / "spot-fixes-247-256-274-319.png")
+    spot_review(SHIELD_FRAMES).save(OUT / "shield-fixes-176-316.png")
     with ZipFile(archive_path, "a", compression=ZIP_DEFLATED) as archive:
         archive.write(OUT / "overview-numbered.png", "overview-numbered.png")
         archive.write(OUT / "spot-fixes-247-256-274-319.png",
                       "spot-fixes-247-256-274-319.png")
+        archive.write(OUT / "shield-fixes-176-316.png",
+                      "shield-fixes-176-316.png")
     print(f"Wrote {archive_path}")
 
 

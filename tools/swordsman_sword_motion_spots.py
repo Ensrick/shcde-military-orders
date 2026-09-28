@@ -1,5 +1,7 @@
 """Small, source-pixel spot corrections for the Swordsman sword-motion draft."""
 
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -8,6 +10,15 @@ from PIL import Image, ImageDraw
 # Limit each polygon by source color and alpha so nearby leather or background
 # pixels cannot enter the team channel.
 SPOTS = {
+    176: {
+        "cloth": [
+            ([(41, 92), (48, 91), (48, 104), (41, 104)], 85, 55),
+        ],
+        "shield": [
+            ([(31, 76), (42, 77), (45, 86), (42, 93),
+              (32, 92), (30, 84)], 45, 60),
+        ],
+    },
     247: {"cloth": [
         ([(13, 65), (16, 65), (16, 71), (13, 71)], 95, 45),
     ]},
@@ -31,6 +42,8 @@ SPOTS = {
         ],
     },
 }
+SAM_SHIELD_VARIANTS = {316: 2}
+SAM_SHIELDS = Path("out/sam2-swordsman-turning-shields")
 
 
 def spot_masks(index: int, source: np.ndarray, rough: np.ndarray | None = None
@@ -52,4 +65,11 @@ def spot_masks(index: int, source: np.ndarray, rough: np.ndarray | None = None
             if index == 256 and rough is not None:
                 chosen &= rough >= 64
             target |= chosen
+    if index in SAM_SHIELD_VARIANTS:
+        proposal = np.asarray(Image.open(
+            SAM_SHIELDS / f"body_swordsman-{index}-shield-"
+            f"{SAM_SHIELD_VARIANTS[index]}.png").convert("L")) >= 128
+        if proposal.shape != shield.shape:
+            raise ValueError(f"Shield proposal size differs for {index}")
+        shield |= proposal & visible
     return cloth, shield
