@@ -81,7 +81,9 @@ def main() -> None:
         if 5 <= frame_index <= 10:
             luma = rgb.mean(axis=2)
             dilated = np.asarray(sword_image.filter(ImageFilter.MaxFilter(3))) >= 128
-            protected_sword = sword | (dilated & (luma < 190))
+            # SAM includes the blade core. Extend only into its dark edge;
+            # the broad luma<190 guard removed white tabard beside the sword.
+            protected_sword = sword | (dilated & (luma < 120))
             if frame_index in (5, 8, 9, 10):
                 yy, xx = np.nonzero(sword)
                 last_row = int(yy.max())
@@ -95,7 +97,7 @@ def main() -> None:
                     for x in range(max(0, int(np.floor(center - 3))),
                                    min(sprite.width, int(np.ceil(center + 3)) + 1)):
                         distance = abs(x - center)
-                        if distance <= 1.25 or (distance <= 2.5 and luma[y, x] < 195):
+                        if distance <= 1.25 or (distance <= 2.0 and luma[y, x] < 120):
                             protected_sword[y, x] = True
         protected_cloth = cloth & ~protected_sword
         Image.fromarray((protected_sword * 255).astype(np.uint8)).save(

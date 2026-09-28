@@ -70,7 +70,10 @@ def native_cross_pixels(colour: np.ndarray, original: np.ndarray, unit: str) -> 
         if len(ys) < 10:
             continue
         if unit == "swordsman":
-            is_cross = len(ys) >= 15 and ys.mean() < colour.shape[0] * 0.55
+            # The separate hem trim sits at y>=62 in the native Swordsman
+            # sprites. A fraction of canvas height selected it as a cross in
+            # taller walking frames, making the skirt edge white again.
+            is_cross = len(ys) >= 15 and ys.max() < 62
         else:
             # Small marks low on the rider are tabard-edge trim, not crosses.
             is_cross = len(ys) >= 180 or (len(ys) >= 10 and ys.mean() < colour.shape[0] * 0.24)

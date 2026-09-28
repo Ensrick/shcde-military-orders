@@ -116,9 +116,14 @@ team tint from both the added cloth mask and the stock sword-mask pixels in the
 crossing poses. See `out/sam2-swordsman-red-preview/red-walk-all-frames.png` and
 the enlarged `red-shield-sword-detail.png`. The narrow raised shield tip in
 walking poses 35, 43, 51, and 59 is included in the shield mask. For motion
-review, `red-walk.gif` shows all 16 phases at 5x scale with pivot alignment.
+review, `red-walk.gif` shows all 16 phases at 5x scale with pivot alignment,
+and `red-walk-numbered-collage.png` labels every pose from 01 to 16. The
+cross detector keeps the lower hem trim team-coloured; a narrow shoulder
+selection covers pale cloth beside the aventail, and the sword exclusion is
+limited to the blade and its dark edge. Small pale gaps on the left skirt edge
+are closed in non-crossing poses.
 `review-frames/` has each phase as both an original-size RGBA PNG and a 5x
-labelled PNG; `red-walk-review.zip` bundles those PNGs and the GIF. The preview
+labelled PNG; `red-walk-review.zip` bundles those PNGs, the collage, and the GIF. The preview
 also stores separate team masks and source variants as PNGs. The shield-cross
 source brightening is a preview requirement, not yet a runtime mod implementation.
 

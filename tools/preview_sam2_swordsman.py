@@ -6,6 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from scipy.ndimage import binary_dilation, label
 
 from concept_frames import cut_out_cross, native_cross_pixels
 from prototype_masks import PALETTE, simulate
@@ -17,6 +18,49 @@ SHIELD = Path("out/sam2-shield-walk-trial")
 OUT = Path("out/sam2-swordsman-red-preview")
 NAMES = [f"body_swordsman-{3 + 8 * i}" for i in range(16)]
 REVIEW = OUT / "review-frames"
+
+
+def shoulder_cloth(colour: np.ndarray, pivot: dict,
+                   sword: np.ndarray, cross: np.ndarray) -> np.ndarray:
+    """Select the pale cloth between the aventail and chainmail sleeves."""
+    height, width = colour.shape[:2]
+    left = round(38 - pivot["x"] * width)
+    top = round(106 - (1 - pivot["y"]) * height)
+    yy, xx = np.indices((height, width))
+    aligned_x, aligned_y = xx + left, yy + top
+    rgb = colour[:, :, :3].astype(np.int16)
+    neutral = (rgb.max(axis=2) - rgb.min(axis=2)) <= 35
+    light = rgb.mean(axis=2)
+    left_strip = ((aligned_x >= 20) & (aligned_x <= 27) &
+                  (aligned_y >= 31) & (aligned_y <= 45) &
+                  (aligned_x <= 22 + 0.6 * (aligned_y - 31)) &
+                  (light >= 145))
+    right_strip = ((aligned_x >= 42) & (aligned_x <= 47) &
+                   (aligned_y >= 30) & (aligned_y <= 44) &
+                   (light >= 130))
+    sword_edge = binary_dilation(sword, iterations=2)
+    selected = ((left_strip | right_strip) & neutral &
+                (colour[:, :, 3] >= 32) & ~sword_edge & ~cross)
+    components, _ = label(selected, structure=np.ones((3, 3), dtype=np.uint8))
+    sizes = np.bincount(components.ravel())
+    return selected & (sizes[components] >= 3)
+
+
+def pale_left_skirt_edge(colour: np.ndarray, cloth: np.ndarray,
+                         team_r: np.ndarray, cross: np.ndarray,
+                         phase: int) -> np.ndarray:
+    """Close pale one-pixel gaps at the left fabric edge, clear of the blade."""
+    if phase not in (0, 1, 2, 3, 11, 12, 13, 14, 15):
+        return np.zeros(cloth.shape, dtype=bool)
+    yy, xx = np.indices(cloth.shape)
+    bottom = np.where(cloth & (yy >= 48), yy, -1).max(axis=0)
+    rgb = colour[:, :, :3].astype(np.int16)
+    light = rgb.mean(axis=2) > 150
+    neutral = rgb.max(axis=2) - rgb.min(axis=2) < 30
+    return ((yy >= 49) & (yy <= 82) & (yy < bottom[None, :] - 1) &
+            (xx < colour.shape[1] * 0.4) & (colour[:, :, 3] >= 32) &
+            light & neutral & binary_dilation(cloth, iterations=2) &
+            (team_r < 100) & ~cross)
 
 
 def save_motion_review(frames: list[tuple[str, Image.Image]]) -> None:
@@ -46,7 +90,7 @@ def save_motion_review(frames: list[tuple[str, Image.Image]]) -> None:
                            (55, 55, 55))
         review.paste(large, (0, label_height))
         ImageDraw.Draw(review).text(
-            (8, 4), f"{name}  ({index}/16)", fill=(255, 230, 150),
+            (8, 4), f"{index:02d}/16  {name}", fill=(255, 230, 150),
             font=ImageFont.load_default(size=18))
         review.save(REVIEW / f"{name}-red-5x.png")
         animation.append(review.quantize(colors=256, dither=Image.Dither.NONE))
@@ -55,16 +99,19 @@ def save_motion_review(frames: list[tuple[str, Image.Image]]) -> None:
                       loop=0, disposal=2, optimize=False)
     with ZipFile(OUT / "red-walk-review.zip", "w", compression=ZIP_DEFLATED) as archive:
         archive.write(OUT / "red-walk.gif", "red-walk.gif")
+        archive.write(OUT / "red-walk-numbered-collage.png",
+                      "red-walk-numbered-collage.png")
         for path in sorted(REVIEW.glob("*.png")):
             archive.write(path, f"review-frames/{path.name}")
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
+    pivots = json.loads(Path("out/photoshop-handoff/pivots.json").read_text())
     panels = []
     details = []
     animation_frames = []
-    for name in NAMES:
+    for phase, name in enumerate(NAMES):
         colour = np.asarray(Image.open(ROOT / "source" / f"{name}.png").convert("RGBA"))
         native = np.asarray(Image.open(ROOT / "native-mask" / f"{name}.png").convert("RGBA"))
         cloth = np.asarray(Image.open(CLOTH / f"{name}-cloth-protected.png").convert("L")) >= 128
@@ -81,6 +128,16 @@ def main() -> None:
         shield_cross = face & (native[:, :, 0] > 0)
         team[:, :, 0][shield_cross] = np.minimum(
             team[:, :, 0][shield_cross], 255 - native[:, :, 0][shield_cross])
+        shoulders = shoulder_cloth(colour, pivots[name], sword,
+                                   cross | shield_cross)
+        team[:, :, 0][shoulders] = 255
+        Image.fromarray((shoulders * 255).astype(np.uint8)).save(
+            OUT / f"{name}-shoulder-additions.png")
+        skirt_edge = pale_left_skirt_edge(colour, cloth, team[:, :, 0],
+                                          cross | shield_cross, phase)
+        team[:, :, 0][skirt_edge] = 255
+        Image.fromarray((skirt_edge * 255).astype(np.uint8)).save(
+            OUT / f"{name}-skirt-edge-additions.png")
         # The stock mask also touches the sword in crossing poses. Remove
         # those native team pixels as well as the new cloth selection.
         team[:, :, 0][sword] = 0
@@ -111,16 +168,20 @@ def main() -> None:
         if name in {f"body_swordsman-{n}" for n in (43, 51, 59, 67, 75, 83)}:
             details.append((name, colour, red))
         print(name, "cloth", int(cloth.sum()), "shield", int(face.sum()),
+              "shoulders", int(shoulders.sum()), "skirt edge", int(skirt_edge.sum()),
               "cross", int(cross.sum()))
     width = max(panel.width for _, panel in panels)
-    height = max(panel.height for _, panel in panels) + 25
+    header = 32
+    height = max(panel.height for _, panel in panels) + header
     sheet = Image.new("RGB", (width * 4, height * 4), (55, 55, 55))
     draw = ImageDraw.Draw(sheet)
     for i, (name, panel) in enumerate(panels):
         x, y = (i % 4) * width, (i // 4) * height
-        draw.text((x + 4, y + 4), name, fill=(255, 230, 150))
-        sheet.paste(panel, (x, y + 25))
+        draw.text((x + 6, y + 3), f"{i + 1:02d} / 16   sprite {3 + 8 * i}",
+                  fill=(255, 230, 150), font=ImageFont.load_default(size=20))
+        sheet.paste(panel, (x, y + header))
     sheet.save(OUT / "red-walk-all-frames.png")
+    sheet.save(OUT / "red-walk-numbered-collage.png")
     crop = (5, 12, 50, 76)
     zoom = 10
     detail_width = (crop[2] - crop[0]) * zoom
