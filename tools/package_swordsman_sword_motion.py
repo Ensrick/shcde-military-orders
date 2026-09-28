@@ -14,6 +14,10 @@ TILE = (230, 300)
 REPS = (0, 8, 16, 23)
 SPOT_FRAMES = ((247, 224), (256, 248), (274, 272), (319, 296))
 SHIELD_FRAMES = ((176, 176), (316, 296))
+TORSO_FRAMES = ((318, 296),)
+CONTACT_TILE = (240, 260)
+CONTACT_COLUMNS = 8
+CONTACT_HEADER = 30
 
 
 def preview_dir(start: int) -> Path:
@@ -25,8 +29,10 @@ def preview_dir(start: int) -> Path:
 def spot_review(frames: tuple[tuple[int, int], ...]) -> Image.Image:
     """Place each original beside its corrected red preview."""
     tile_w, tile_h = 600, 550
-    sheet = Image.new("RGB", (tile_w * 2,
-                              tile_h * ((len(frames) + 1) // 2)), (55, 55, 55))
+    columns = min(2, len(frames))
+    sheet = Image.new("RGB", (tile_w * columns,
+                              tile_h * ((len(frames) + columns - 1) // columns)),
+                      (55, 55, 55))
     draw = ImageDraw.Draw(sheet)
     font = ImageFont.load_default(size=19)
     for index, (sprite_index, start) in enumerate(frames):
@@ -44,13 +50,52 @@ def spot_review(frames: tuple[tuple[int, int], ...]) -> Image.Image:
             scale = min(4.0, 280 / crop.width, 500 / crop.height)
             shown = crop.resize((round(crop.width * scale),
                                  round(crop.height * scale)), Image.Resampling.NEAREST)
-            cell_x = (index % 2) * tile_w + col * (tile_w // 2)
-            cell_y = (index // 2) * tile_h
+            cell_x = (index % columns) * tile_w + col * (tile_w // 2)
+            cell_y = (index // columns) * tile_h
             x = cell_x + (tile_w // 2 - shown.width) // 2
             y = cell_y + tile_h - shown.height - 8
             sheet.paste(shown, (x, y), shown)
             draw.text((cell_x + 8, cell_y + 8), f"sprite {sprite_index} · {label}",
                       fill=(255, 230, 150), font=font)
+    return sheet
+
+
+def all_frames_review() -> Image.Image:
+    """Show every red draft sprite in one numbered, group-separated sheet."""
+    tile_w, tile_h = CONTACT_TILE
+    rows_per_group = 24 // CONTACT_COLUMNS
+    group_h = CONTACT_HEADER + rows_per_group * tile_h
+    sheet = Image.new("RGB", (tile_w * CONTACT_COLUMNS,
+                              group_h * len(STARTS)), (55, 55, 55))
+    draw = ImageDraw.Draw(sheet)
+    title_font = ImageFont.load_default(size=20)
+    label_font = ImageFont.load_default(size=17)
+    for group_index, start in enumerate(STARTS):
+        top = group_index * group_h
+        draw.text((10, top + 3), f"Sprites {start}-{start + 23} · 24 frames",
+                  fill=(255, 230, 150), font=title_font)
+        for offset in range(24):
+            index = start + offset
+            path = (preview_dir(start) / "review-frames" /
+                    f"body_swordsman-{index}-red.png")
+            sprite = Image.open(path).convert("RGBA")
+            bounds = sprite.getchannel("A").getbbox()
+            if bounds is None:
+                raise ValueError(f"Empty preview: {index}")
+            cropped = sprite.crop(bounds)
+            scale = min(3.0, (tile_w - 16) / cropped.width,
+                        (tile_h - 38) / cropped.height)
+            shown = cropped.resize((round(cropped.width * scale),
+                                    round(cropped.height * scale)),
+                                   Image.Resampling.NEAREST)
+            col, row = offset % CONTACT_COLUMNS, offset // CONTACT_COLUMNS
+            cell_x = col * tile_w
+            cell_y = top + CONTACT_HEADER + row * tile_h
+            x = cell_x + (tile_w - shown.width) // 2
+            y = cell_y + tile_h - shown.height - 5
+            sheet.paste(shown, (x, y), shown)
+            draw.text((cell_x + 7, cell_y + 5), f"{index}  ({offset + 1:02d}/24)",
+                      fill=(255, 230, 150), font=label_font)
     return sheet
 
 
@@ -65,12 +110,13 @@ def main() -> None:
         "Each index group has a 24-frame GIF, numbered collage, mask collage,\n"
         "and the original sprite, native mask, revised team mask, red preview,\n"
         "5x preview, and preview source for every frame.\n"
-        "Spot corrections: sprites 176, 247, 256, 274, and 319.\n"
+        "Spot corrections: sprites 176, 247, 256, 274, 318, and 319.\n"
         "Shield-face corrections: sprites 176 and 316.\n"
         "Sprite 274 keeps its existing chest cross white.\n"
         "These are draft art masks, not installed game assets. The 272-295\n"
         "group still needs shield-face inversion in several turning poses.\n"
         "The 296-319 group has pale tunic regions in some fast turns.\n"
+        "all-192-numbered-contact-sheet.png shows every current red draft.\n"
         "Frames 06-08 of the earlier walking preview remain for spot fixes.\n"
     )
     (OUT / "README.txt").write_text(note, encoding="utf-8")
@@ -126,14 +172,19 @@ def main() -> None:
                           f"{start}-{start + 23}  #{offset + 1:02d}  sprite {start + offset}",
                           fill=(255, 230, 150), font=font)
     overview.save(OUT / "overview-numbered.png")
+    all_frames_review().save(OUT / "all-192-numbered-contact-sheet.png")
     spot_review(SPOT_FRAMES).save(OUT / "spot-fixes-247-256-274-319.png")
     spot_review(SHIELD_FRAMES).save(OUT / "shield-fixes-176-316.png")
+    spot_review(TORSO_FRAMES).save(OUT / "torso-fix-318.png")
     with ZipFile(archive_path, "a", compression=ZIP_DEFLATED) as archive:
         archive.write(OUT / "overview-numbered.png", "overview-numbered.png")
+        archive.write(OUT / "all-192-numbered-contact-sheet.png",
+                      "all-192-numbered-contact-sheet.png")
         archive.write(OUT / "spot-fixes-247-256-274-319.png",
                       "spot-fixes-247-256-274-319.png")
         archive.write(OUT / "shield-fixes-176-316.png",
                       "shield-fixes-176-316.png")
+        archive.write(OUT / "torso-fix-318.png", "torso-fix-318.png")
     print(f"Wrote {archive_path}")
 
 
