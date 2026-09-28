@@ -127,6 +127,17 @@ labelled PNG; `red-walk-review.zip` bundles those PNGs, the collage, and the GIF
 also stores separate team masks and source variants as PNGs. The shield-cross
 source brightening is a preview requirement, not yet a runtime mod implementation.
 
+The next Swordsman sword-motion block has a different index layout from the
+walking block: sprites **152–175** are 24 consecutive phases of one viewing
+angle. `tools/probe_swordsman_attack.py` selects chest, lower cloth, and shield
+regions in the first frame; `tools/track_swordsman_attack.py` follows them with
+SAM 2; and `tools/preview_swordsman_attack.py` writes a red numbered collage,
+24-frame GIF, and native/5x PNG review ZIP to
+`out/sam2-swordsman-attack-preview/`. The visible side of the shield in this
+block is its wooden reverse and has no native cross pixels, so it stays brown.
+This is a draft for one action angle; the other angles and Knight actions still
+need masks and review.
+
 Extract the walking frames from your local game, then regenerate the preview:
 
 ```powershell
