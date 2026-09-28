@@ -127,16 +127,27 @@ labelled PNG; `red-walk-review.zip` bundles those PNGs, the collage, and the GIF
 also stores separate team masks and source variants as PNGs. The shield-cross
 source brightening is a preview requirement, not yet a runtime mod implementation.
 
-The next Swordsman sword-motion block has a different index layout from the
-walking block: sprites **152–175** are 24 consecutive phases of one viewing
-angle. `tools/probe_swordsman_attack.py` selects chest, lower cloth, and shield
-regions in the first frame; `tools/track_swordsman_attack.py` follows them with
-SAM 2; and `tools/preview_swordsman_attack.py` writes a red numbered collage,
-24-frame GIF, and native/5x PNG review ZIP to
-`out/sam2-swordsman-attack-preview/`. The visible side of the shield in this
-block is its wooden reverse and has no native cross pixels, so it stays brown.
-This is a draft for one action angle; the other angles and Knight actions still
-need masks and review.
+The next Swordsman sword-motion range is sprites **128–319**. It is divided into
+eight contiguous 24-sprite review groups starting at 128, 152, 176, 200, 224,
+248, 272, and 296. The later groups turn through multiple facings; the review
+numbers refer to sprite indices and should not be mistaken for one fixed-angle
+animation. `tools/probe_swordsman_attack.py` seeds cloth and visible shield
+regions; `tools/track_swordsman_attack.py` follows them with SAM 2; and
+`tools/preview_swordsman_attack.py` writes a red numbered collage, 24-frame GIF,
+team masks, and native/5x PNG review ZIP for each group. Groups other than 152
+use `out/sam2-swordsman-attack-<start>-preview/`; 152 uses the original
+`out/sam2-swordsman-attack-preview/` path. The wooden shield reverse stays
+brown. `tools/package_swordsman_sword_motion.py` combines all **192** sprites
+into `out/swordsman-sword-motion-review/swordsman-sword-motion-all-192.zip`,
+including source PNGs, native and draft team masks, red PNGs, numbered sheets,
+and GIFs. `overview-numbered.png` shows four representative sprites per group.
+
+These masks remain review drafts. The turning group 272–295 still has visible
+silver shield faces that need inversion, and group 296–319 has pale tunic
+regions in some fast turns. The 296–319 render intersects tracked chest and
+shield proposals with the earlier broad draft to prevent the fast-turning
+tracker from colouring the steel helmet. Other animations, Knight actions,
+and the runtime map/player hook still need work.
 
 Extract the walking frames from your local game, then regenerate the preview:
 

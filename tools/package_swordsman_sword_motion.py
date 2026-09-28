@@ -1,0 +1,98 @@
+"""Bundle the eight numbered Swordsman sword-motion previews for art review."""
+
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+
+ROOT = Path("out/photoshop-handoff/swordsman")
+OUT = Path("out/swordsman-sword-motion-review")
+STARTS = (128, 152, 176, 200, 224, 248, 272, 296)
+TILE = (230, 300)
+REPS = (0, 8, 16, 23)
+
+
+def preview_dir(start: int) -> Path:
+    if start == 152:
+        return Path("out/sam2-swordsman-attack-preview")
+    return Path(f"out/sam2-swordsman-attack-{start}-preview")
+
+
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    font = ImageFont.load_default(size=17)
+    overview = Image.new("RGB", (TILE[0] * len(REPS), TILE[1] * len(STARTS)),
+                         (55, 55, 55))
+    draw = ImageDraw.Draw(overview)
+    note = (
+        "Swordsman sword-motion review: sprites 128-319.\n"
+        "Each index group has a 24-frame GIF, numbered collage, mask collage,\n"
+        "and the original sprite, native mask, revised team mask, red preview,\n"
+        "5x preview, and preview source for every frame.\n"
+        "These are draft art masks, not installed game assets. The 272-295\n"
+        "group still needs shield-face inversion in several turning poses.\n"
+        "The 296-319 group has pale tunic regions in some fast turns.\n"
+        "Frames 06-08 of the earlier walking preview remain for spot fixes.\n"
+    )
+    (OUT / "README.txt").write_text(note, encoding="utf-8")
+    archive_path = OUT / "swordsman-sword-motion-all-192.zip"
+    with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
+        archive.write(OUT / "README.txt", "README.txt")
+        for row, start in enumerate(STARTS):
+            group = preview_dir(start)
+            folder = f"sprites-{start}-{start + 23}"
+            for filename in ("red-action.gif", "red-action-numbered-collage.png",
+                             "region-mask-numbered-collage.png"):
+                archive.write(group / filename, f"{folder}/{filename}")
+            for offset in range(24):
+                name = f"body_swordsman-{start + offset}"
+                source = ROOT / "source" / f"{name}.png"
+                native = ROOT / "native-mask" / f"{name}.png"
+                team = group / f"{name}-team-mask.png"
+                red = group / "review-frames" / f"{name}-red.png"
+                large = group / "review-frames" / f"{name}-red-5x.png"
+                preview_source = group / f"{name}-source-white-shield-cross.png"
+                original_pixels = np.asarray(Image.open(source).convert("RGBA"))
+                native_pixels = np.asarray(Image.open(native).convert("RGBA"))
+                team_pixels = np.asarray(Image.open(team).convert("RGBA"))
+                red_pixels = np.asarray(Image.open(red).convert("RGBA"))
+                if not (original_pixels.shape == native_pixels.shape ==
+                        team_pixels.shape == red_pixels.shape):
+                    raise ValueError(f"Pixel dimensions differ: {name}")
+                if not np.array_equal(native_pixels[:, :, 1:], team_pixels[:, :, 1:]):
+                    raise ValueError(f"Non-team mask channel changed: {name}")
+                if not np.array_equal(original_pixels[:, :, 3], red_pixels[:, :, 3]):
+                    raise ValueError(f"Preview silhouette changed: {name}")
+                for path, suffix in ((source, "source"), (native, "native-mask"),
+                                     (team, "team-mask"), (red, "red"),
+                                     (large, "red-5x"),
+                                     (preview_source, "preview-source")):
+                    archive.write(path, f"{folder}/frames/{name}-{suffix}.png")
+            for col, offset in enumerate(REPS):
+                name = f"body_swordsman-{start + offset}"
+                red = Image.open(group / "review-frames" / f"{name}-red.png").convert("RGBA")
+                bounds = red.getchannel("A").getbbox()
+                if bounds is None:
+                    raise ValueError(f"Empty preview: {name}")
+                cropped = red.crop(bounds)
+                scale = min(4.0, (TILE[0] - 16) / cropped.width,
+                            (TILE[1] - 38) / cropped.height)
+                shown = cropped.resize((round(cropped.width * scale),
+                                        round(cropped.height * scale)),
+                                       Image.Resampling.NEAREST)
+                x = col * TILE[0] + (TILE[0] - shown.width) // 2
+                y = row * TILE[1] + TILE[1] - shown.height - 8
+                overview.paste(shown, (x, y), shown)
+                draw.text((col * TILE[0] + 8, row * TILE[1] + 8),
+                          f"{start}-{start + 23}  #{offset + 1:02d}  sprite {start + offset}",
+                          fill=(255, 230, 150), font=font)
+    overview.save(OUT / "overview-numbered.png")
+    with ZipFile(archive_path, "a", compression=ZIP_DEFLATED) as archive:
+        archive.write(OUT / "overview-numbered.png", "overview-numbered.png")
+    print(f"Wrote {archive_path}")
+
+
+if __name__ == "__main__":
+    main()

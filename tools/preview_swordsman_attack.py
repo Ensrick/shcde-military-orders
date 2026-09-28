@@ -1,5 +1,6 @@
-"""Render the 24-frame Swordsman sword action with numbered review assets."""
+"""Render a 24-sprite Swordsman group with numbered review assets."""
 
+import argparse
 import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -12,12 +13,30 @@ from prototype_masks import PALETTE, simulate
 
 
 ROOT = Path("out/photoshop-handoff")
-TRACK = Path("out/sam2-swordsman-attack-track")
-OUT = Path("out/sam2-swordsman-attack-preview")
-REVIEW = OUT / "review-frames"
-NAMES = [f"body_swordsman-{index}" for index in range(152, 176)]
-CANVAS = (80, 155)
-ANCHOR = (30, 125)
+CANVAS = (80, 185)
+ANCHOR = (30, 155)
+
+
+def fit_canvas(names: list[str], pivots: dict) -> None:
+    """Choose a compact shared pivot-aligned view that fits every weapon pose."""
+    global CANVAS, ANCHOR
+    extent = []
+    for name in names:
+        sprite = Image.open(ROOT / "swordsman" / "source" / f"{name}.png").convert("RGBA")
+        bounds = sprite.getchannel("A").getbbox()
+        if bounds is None:
+            raise ValueError(f"Empty sprite: {name}")
+        pivot = pivots[name]
+        dx = -pivot["x"] * sprite.width
+        dy = -(1 - pivot["y"]) * sprite.height
+        extent.append((dx + bounds[0], dy + bounds[1],
+                       dx + bounds[2], dy + bounds[3]))
+    left = min(box[0] for box in extent)
+    top = min(box[1] for box in extent)
+    right = max(box[2] for box in extent)
+    bottom = max(box[3] for box in extent)
+    ANCHOR = (round(5 - left), round(5 - top))
+    CANVAS = (round(right - left + 12), round(bottom - top + 12))
 
 
 def aligned(sprite: Image.Image, pivot: dict, background=(55, 55, 55, 255)) -> Image.Image:
@@ -37,25 +56,63 @@ def aligned(sprite: Image.Image, pivot: dict, background=(55, 55, 55, 255)) -> I
     return canvas
 
 
-def load_region(name: str, region: str) -> np.ndarray:
-    return np.asarray(Image.open(TRACK / f"{name}-{region}.png").convert("L")) >= 128
+def load_region(track: Path, name: str, region: str) -> np.ndarray:
+    return np.asarray(Image.open(track / f"{name}-{region}.png").convert("L")) >= 128
 
 
 def main() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    REVIEW.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", type=int,
+                        choices=(128, 152, 176, 200, 224, 248, 272, 296),
+                        default=152)
+    args = parser.parse_args()
+    start = args.start
+    names = [f"body_swordsman-{index}" for index in range(start, start + 24)]
+    track = (Path("out/sam2-swordsman-attack-track") if start == 152 else
+             Path(f"out/sam2-swordsman-attack-{start}-track"))
+    out = (Path("out/sam2-swordsman-attack-preview") if start == 152 else
+           Path(f"out/sam2-swordsman-attack-{start}-preview"))
+    review_frames = out / "review-frames"
+    out.mkdir(parents=True, exist_ok=True)
+    review_frames.mkdir(parents=True, exist_ok=True)
     pivots = json.loads((ROOT / "pivots.json").read_text())
+    fit_canvas(names, pivots)
     collage_frames = []
     mask_frames = []
     animation = []
     label_font = ImageFont.load_default(size=18)
-    for phase, name in enumerate(NAMES, 1):
+    for phase, name in enumerate(names, 1):
         colour = np.asarray(Image.open(
             ROOT / "swordsman" / "source" / f"{name}.png").convert("RGBA"))
         native = np.asarray(Image.open(
             ROOT / "swordsman" / "native-mask" / f"{name}.png").convert("RGBA"))
-        chest, skirt, shield = (load_region(name, region)
-                                for region in ("chest", "skirt", "shield"))
+        empty = np.zeros(colour.shape[:2], dtype=bool)
+        chest = (load_region(track, name, "chest") if start != 248 else
+                 empty)
+        skirt = load_region(track, name, "skirt")
+        shield = (load_region(track, name, "shield") if start in
+                  (152, 176, 200, 296) else empty)
+        if start == 296:
+            # The fast turn makes the tracked tunic jump to the steel helmet
+            # and the shield track can jump there too. The broad color draft
+            # excludes helmet metal; intersect it with both tracked regions
+            # without inheriting its sword and arm spill.
+            rough = np.asarray(Image.open(
+                ROOT / "swordsman" / "draft-team-mask" / f"{name}.png"
+            ).convert("RGBA"))[:, :, 0]
+            chest &= rough >= 64
+            shield &= rough >= 64
+            if not chest.any():
+                chest = empty
+        if start == 296 and chest.any():
+            # Keep the remaining region close to the waistband.
+            chest_bottom = int(np.where(chest)[0].max())
+            skirt_top = int(np.where(skirt)[0].min())
+            if skirt_top - chest_bottom > 15 or chest.sum() < 120:
+                chest = empty
+            elif chest.sum() < 300:
+                yy = np.indices(chest.shape)[0]
+                chest &= yy >= chest_bottom - 16
         if not (colour.shape[:2] == native.shape[:2] == chest.shape ==
                 skirt.shape == shield.shape):
             raise ValueError(f"Mask size differs for {name}")
@@ -72,7 +129,7 @@ def main() -> None:
             team[:, :, 0][shield_cross], 255 - native[:, :, 0][shield_cross])
         if not np.array_equal(team[:, :, 1:], native[:, :, 1:]):
             raise AssertionError(f"Non-team mask channels changed for {name}")
-        Image.fromarray(team, "RGBA").save(OUT / f"{name}-team-mask.png")
+        Image.fromarray(team, "RGBA").save(out / f"{name}-team-mask.png")
         preview_source = colour.copy()
         base_rgb = colour[:, :, :3].astype(np.float32)
         white_rgb = np.minimum(245.0, 180.0 + 0.45 * base_rgb)
@@ -81,9 +138,9 @@ def main() -> None:
         preview_source[:, :, :3][shield_cross] = np.rint(
             mixed[shield_cross]).astype(np.uint8)
         Image.fromarray(preview_source, "RGBA").save(
-            OUT / f"{name}-source-white-shield-cross.png")
+            out / f"{name}-source-white-shield-cross.png")
         red = simulate(preview_source, team, PALETTE["red"])
-        red.save(REVIEW / f"{name}-red.png")
+        red.save(review_frames / f"{name}-red.png")
         shown = aligned(red, pivots[name]).convert("RGB")
         collage_frames.append(shown)
         masked = colour.copy()
@@ -98,7 +155,7 @@ def main() -> None:
         review.paste(large, (0, 28))
         ImageDraw.Draw(review).text((8, 4), f"{phase:02d}/24  {name}",
                                     fill=(255, 230, 150), font=label_font)
-        review.save(REVIEW / f"{name}-red-5x.png")
+        review.save(review_frames / f"{name}-red-5x.png")
         animation.append(review.quantize(colors=256, dither=Image.Dither.NONE))
         print(name, "cloth", int((chest | skirt).sum()), "painted shield",
               int(painted_shield.sum()), "cross", int(cross.sum()))
@@ -111,19 +168,19 @@ def main() -> None:
         draw = ImageDraw.Draw(sheet)
         for i, frame in enumerate(frames):
             x, y = (i % 4) * tile_w, (i // 4) * (tile_h + header)
-            draw.text((x + 8, y + 4), f"{i + 1:02d}/24   sprite {152 + i}",
+            draw.text((x + 8, y + 4), f"{i + 1:02d}/24   sprite {start + i}",
                       fill=(255, 230, 150), font=label_font)
             sheet.paste(frame.resize((tile_w, tile_h),
                                      Image.Resampling.NEAREST), (x, y + header))
-        sheet.save(OUT / filename)
-    animation[0].save(OUT / "red-action.gif", save_all=True,
+        sheet.save(out / filename)
+    animation[0].save(out / "red-action.gif", save_all=True,
                       append_images=animation[1:], duration=130,
                       loop=0, disposal=2, optimize=False)
-    with ZipFile(OUT / "red-action-review.zip", "w", compression=ZIP_DEFLATED) as archive:
+    with ZipFile(out / "red-action-review.zip", "w", compression=ZIP_DEFLATED) as archive:
         for filename in ("red-action.gif", "red-action-numbered-collage.png",
                          "region-mask-numbered-collage.png"):
-            archive.write(OUT / filename, filename)
-        for path in sorted(REVIEW.glob("*.png")):
+            archive.write(out / filename, filename)
+        for path in sorted(review_frames.glob("*.png")):
             archive.write(path, f"review-frames/{path.name}")
 
 

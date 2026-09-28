@@ -1,5 +1,6 @@
-"""Track Swordsman cloth and shield through sprites 152–175 with SAM 2."""
+"""Track Swordsman cloth through one 24-sprite sword-motion group with SAM 2."""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -10,13 +11,19 @@ from sam2.build_sam import build_sam2_video_predictor
 
 
 ROOT = Path("out/photoshop-handoff")
-PROPOSALS = Path("out/sam2-swordsman-attack-trial")
-OUT = Path("out/sam2-swordsman-attack-track")
-NAMES = [f"body_swordsman-{index}" for index in range(152, 176)]
-REGIONS = ("chest", "skirt", "shield")
 CANVAS = 320
 ANCHOR = (160, 245)
 SCALE = 3
+REGION_VARIANTS = {
+    128: {"chest": 1, "skirt": 2},
+    152: {"chest": 2, "skirt": 2, "shield": 2},
+    176: {"chest": 2, "skirt": 2, "shield": 0},
+    200: {"chest": 2, "skirt": 2, "shield": 2},
+    224: {"chest": 1, "skirt": 2},
+    248: {"skirt": 2},
+    272: {"chest": 2, "skirt": 2},
+    296: {"chest": 2, "skirt": 2, "shield": 2},
+}
 
 
 def position(pivot: dict, width: int, height: int) -> tuple[int, int]:
@@ -32,12 +39,22 @@ def place(image: Image.Image, pivot: dict, background: tuple) -> Image.Image:
 
 
 def main() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    video = OUT / "video"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", type=int, choices=tuple(REGION_VARIANTS), default=152)
+    args = parser.parse_args()
+    start = args.start
+    names = [f"body_swordsman-{index}" for index in range(start, start + 24)]
+    regions = tuple(REGION_VARIANTS[start])
+    proposals = (Path("out/sam2-swordsman-attack-trial") if start == 152 else
+                 Path(f"out/sam2-swordsman-attack-{start}-trial"))
+    out = (Path("out/sam2-swordsman-attack-track") if start == 152 else
+           Path(f"out/sam2-swordsman-attack-{start}-track"))
+    out.mkdir(parents=True, exist_ok=True)
+    video = out / "video"
     video.mkdir(exist_ok=True)
     pivots = json.loads((ROOT / "pivots.json").read_text())
     sprites = []
-    for i, name in enumerate(NAMES):
+    for i, name in enumerate(names):
         sprite = Image.open(ROOT / "swordsman" / "source" / f"{name}.png").convert("RGBA")
         sprites.append(sprite)
         frame = place(sprite, pivots[name], (65, 65, 65, 255))
@@ -51,16 +68,27 @@ def main() -> None:
     with torch.inference_mode(), torch.autocast("cuda", dtype=torch.float16):
         state = predictor.init_state(str(video), offload_video_to_cpu=True,
                                      offload_state_to_cpu=True)
-        for object_id, region in enumerate(REGIONS, 1):
-            native = Image.open(PROPOSALS / f"{region}-2-mask.png").convert("L")
-            canvas = place(native, pivots[NAMES[0]], 0)
+        for object_id, region in enumerate(regions, 1):
+            variant = REGION_VARIANTS[start][region]
+            native = np.asarray(Image.open(
+                proposals / f"{region}-{variant}-mask.png").convert("L")) >= 128
+            if start == 128 and region == "skirt":
+                extra = np.asarray(Image.open(
+                    proposals / "skirt-0-mask.png").convert("L")) >= 128
+                yy, xx = np.indices(native.shape)
+                native |= extra & (xx < 18) & (yy >= 48)
+            if start == 176 and region == "shield":
+                yy, xx = np.indices(native.shape)
+                native &= (xx >= 39) & (xx <= 57) & (yy >= 68) & (yy <= 97)
+            canvas = place(Image.fromarray((native * 255).astype(np.uint8)),
+                           pivots[names[0]], 0)
             input_mask = np.asarray(canvas.resize(
                 (CANVAS * SCALE, CANVAS * SCALE), Image.Resampling.NEAREST)) >= 128
             predictor.add_new_mask(state, frame_idx=0, obj_id=object_id,
                                    mask=input_mask)
         for i, object_ids, logits in predictor.propagate_in_video(state):
             sprite = sprites[i]
-            left, top = position(pivots[NAMES[i]], *sprite.size)
+            left, top = position(pivots[names[i]], *sprite.size)
             for object_id, logit in zip(object_ids, logits):
                 coverage = (logit > 0).cpu().numpy().squeeze()
                 coverage = coverage.reshape(CANVAS, SCALE, CANVAS,
@@ -68,12 +96,12 @@ def main() -> None:
                 local = coverage[top:top + sprite.height,
                                  left:left + sprite.width]
                 if local.shape != (sprite.height, sprite.width):
-                    raise ValueError(f"Canvas clipped {NAMES[i]}")
-                region = REGIONS[int(object_id) - 1]
+                    raise ValueError(f"Canvas clipped {names[i]}")
+                region = regions[int(object_id) - 1]
                 Image.fromarray((local * 255).astype(np.uint8)).save(
-                    OUT / f"{NAMES[i]}-{region}.png")
+                    out / f"{names[i]}-{region}.png")
         predictor.reset_state(state)
-    print(f"Tracked {len(REGIONS)} regions across {len(NAMES)} frames: {OUT}")
+    print(f"Tracked {len(regions)} regions across {len(names)} frames: {out}")
 
 
 if __name__ == "__main__":
