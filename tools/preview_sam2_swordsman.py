@@ -1,9 +1,11 @@
 """Render a red review of SAM 2 Swordsman cloth, sword protection, and shield."""
 
+import json
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from concept_frames import cut_out_cross, native_cross_pixels
 from prototype_masks import PALETTE, simulate
@@ -14,12 +16,54 @@ CLOTH = Path("out/sam2-sword-refined-trial")
 SHIELD = Path("out/sam2-shield-walk-trial")
 OUT = Path("out/sam2-swordsman-red-preview")
 NAMES = [f"body_swordsman-{3 + 8 * i}" for i in range(16)]
+REVIEW = OUT / "review-frames"
+
+
+def save_motion_review(frames: list[tuple[str, Image.Image]]) -> None:
+    """Keep sprite pixels and pivots stable in a slow, zoomed review GIF."""
+    REVIEW.mkdir(parents=True, exist_ok=True)
+    pivots = json.loads(Path("out/photoshop-handoff/pivots.json").read_text())
+    canvas_size = (72, 176)
+    anchor = (38, 106)
+    zoom = 5
+    label_height = 28
+    animation = []
+    for index, (name, red) in enumerate(frames, 1):
+        red.save(REVIEW / f"{name}-red.png")
+        pivot = pivots[name]
+        left = round(anchor[0] - pivot["x"] * red.width)
+        top = round(anchor[1] - (1 - pivot["y"]) * red.height)
+        if not (0 <= left and 0 <= top and
+                left + red.width <= canvas_size[0] and
+                top + red.height <= canvas_size[1]):
+            raise ValueError(f"Review canvas clips {name}")
+        canvas = Image.new("RGBA", canvas_size, (55, 55, 55, 255))
+        canvas.alpha_composite(red, (left, top))
+        large = canvas.convert("RGB").resize(
+            (canvas_size[0] * zoom, canvas_size[1] * zoom),
+            Image.Resampling.NEAREST)
+        review = Image.new("RGB", (large.width, large.height + label_height),
+                           (55, 55, 55))
+        review.paste(large, (0, label_height))
+        ImageDraw.Draw(review).text(
+            (8, 4), f"{name}  ({index}/16)", fill=(255, 230, 150),
+            font=ImageFont.load_default(size=18))
+        review.save(REVIEW / f"{name}-red-5x.png")
+        animation.append(review.quantize(colors=256, dither=Image.Dither.NONE))
+    animation[0].save(OUT / "red-walk.gif", save_all=True,
+                      append_images=animation[1:], duration=170,
+                      loop=0, disposal=2, optimize=False)
+    with ZipFile(OUT / "red-walk-review.zip", "w", compression=ZIP_DEFLATED) as archive:
+        archive.write(OUT / "red-walk.gif", "red-walk.gif")
+        for path in sorted(REVIEW.glob("*.png")):
+            archive.write(path, f"review-frames/{path.name}")
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     panels = []
     details = []
+    animation_frames = []
     for name in NAMES:
         colour = np.asarray(Image.open(ROOT / "source" / f"{name}.png").convert("RGBA"))
         native = np.asarray(Image.open(ROOT / "native-mask" / f"{name}.png").convert("RGBA"))
@@ -58,6 +102,7 @@ def main() -> None:
             OUT / f"{name}-source-white-shield-cross.png")
         red = simulate(preview_source, team, PALETTE["red"])
         red.save(OUT / f"{name}-red.png")
+        animation_frames.append((name, red))
         background = Image.new("RGBA", red.size, (55, 55, 55, 255))
         background.alpha_composite(red)
         panel = background.convert("RGB").resize(
@@ -94,6 +139,7 @@ def main() -> None:
             draw.text((x + 4, y + 4), f"{name} {label}", fill=(255, 230, 150))
             detail.paste(panel, (x, y + 25))
     detail.save(OUT / "red-shield-sword-detail.png")
+    save_motion_review(animation_frames)
 
 
 if __name__ == "__main__":

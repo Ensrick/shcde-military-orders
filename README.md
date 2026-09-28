@@ -114,9 +114,13 @@ The newer Swordsman red preview also tracks the shield face, changes it to the
 owner colour, and uses the stock shield-cross pixels as a white cross. It clears
 team tint from both the added cloth mask and the stock sword-mask pixels in the
 crossing poses. See `out/sam2-swordsman-red-preview/red-walk-all-frames.png` and
-the enlarged `red-shield-sword-detail.png`. The preview stores separate team
-masks and source variants as PNGs. The shield-cross source brightening is a
-preview requirement, not yet a runtime mod implementation.
+the enlarged `red-shield-sword-detail.png`. The narrow raised shield tip in
+walking poses 35, 43, 51, and 59 is included in the shield mask. For motion
+review, `red-walk.gif` shows all 16 phases at 5x scale with pivot alignment.
+`review-frames/` has each phase as both an original-size RGBA PNG and a 5x
+labelled PNG; `red-walk-review.zip` bundles those PNGs and the GIF. The preview
+also stores separate team masks and source variants as PNGs. The shield-cross
+source brightening is a preview requirement, not yet a runtime mod implementation.
 
 Extract the walking frames from your local game, then regenerate the preview:
 

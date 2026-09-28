@@ -15,6 +15,30 @@ VIDEO = Path("out/sam2-swordsman-walk-trial-corrected/video")
 OUT = Path("out/sam2-shield-walk-trial")
 NAMES = [f"body_swordsman-{3 + 8 * i}" for i in range(16)]
 ANCHOR_INDEX = 7
+# The tracker stops below the narrow raised tip of the shield in these poses.
+# Coordinates are in each source sprite, and exclude the adjacent sword/armor.
+SHIELD_TIP_ROWS = {
+    "body_swordsman-35": {26: (49,), 27: (49,), 28: (49, 50),
+                           29: (49, 50), 30: (50,), 31: (50,), 32: (50,),
+                           33: (50,), 34: (49, 50), 35: (49, 50), 36: (49,)},
+    "body_swordsman-43": {31: (45,), 32: (45,), 33: (45,), 34: (45,),
+                           35: (44, 45), 36: (45,), 37: (44, 45),
+                           38: (44, 45), 39: (44, 45)},
+    "body_swordsman-51": {28: (44,), 29: (44,), 30: (44,), 31: (44,),
+                           32: (44,), 33: (44,), 34: (43, 44), 35: (43, 44)},
+    "body_swordsman-59": {24: (46, 47), 25: (46, 47),
+                           26: (46, 47), 27: (46, 47), 28: (45, 46, 47, 48),
+                           29: (45, 46, 47, 48)},
+}
+
+
+def include_shield_tip(name: str, face: np.ndarray, sprite: Image.Image) -> None:
+    alpha = np.asarray(sprite)[:, :, 3]
+    for y, xs in SHIELD_TIP_ROWS.get(name, {}).items():
+        for x in xs:
+            if not (0 <= y < face.shape[0] and 0 <= x < face.shape[1]) or not alpha[y, x]:
+                raise ValueError(f"Shield tip point is outside {name}: {(x, y)}")
+            face[y, x] = True
 
 
 def main() -> None:
@@ -47,6 +71,7 @@ def main() -> None:
         sprite = Image.open(ROOT / "swordsman" / "source" / f"{name}.png").convert("RGBA")
         left, top = position(pivots[name], *sprite.size)
         face = tracked[i][top:top + sprite.height, left:left + sprite.width]
+        include_shield_tip(name, face, sprite)
         Image.fromarray((face * 255).astype(np.uint8)).save(OUT / f"{name}-face.png")
         base = Image.new("RGBA", sprite.size, (65, 65, 65, 255))
         base.alpha_composite(sprite)
