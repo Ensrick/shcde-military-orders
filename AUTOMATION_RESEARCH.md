@@ -82,6 +82,9 @@ wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_wa
 wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_sword_occlusion.py'
 wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_walk_tracking.py --unit swordsman --sword-correction'
 wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_sword_tracking.py'
+wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_shield.py'
+wsl -d Debian -- bash -lc '~/.cache/shcde-sam2-venv/bin/python tools/try_sam2_shield_tracking.py'
+.\.venv\Scripts\python.exe tools\preview_sam2_swordsman.py
 ```
 
 The Swordsman cloth track still reached the diagonal sword in walking phases
@@ -96,7 +99,19 @@ review is `out/sam2-sword-refined-trial/sword-before-after-detail.png`; all 16 r
 cloth masks and their contact sheet are in that same ignored directory. The
 six-pose comparison shows the blade returned to its source gray while the
 chest remains selected. This is a reviewed proposal for one facing's walking
-cycle, not a validated mask for the remaining sprite set.
+cycle, not a validated mask for the remaining sprite set. The red composition
+also removes stock team-mask pixels from the protected sword. Merely removing
+the added cloth mask left those stock pixels on the blade.
+
+The shield-face proposal from `body_swordsman-59` tracks through the same 16
+walk frames. `out/sam2-swordsman-red-preview/red-walk-all-frames.png` combines
+the cloth, shield, and cross cutouts in red; the enlarged sword and shield
+comparison is `red-shield-sword-detail.png` in that directory. Each frame also
+has an editable team-mask PNG and a source variant PNG. The stock shield cross
+is gray underneath its team tint, so the preview brightens those source pixels
+to render a white cross. A runtime version will need an alternate sprite source
+or overlay for that white shield cross; replacing `_TeamMask` alone cannot
+produce white from the gray source.
 
 ## Working method
 

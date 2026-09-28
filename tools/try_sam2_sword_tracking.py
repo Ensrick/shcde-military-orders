@@ -98,6 +98,8 @@ def main() -> None:
                         if distance <= 1.25 or (distance <= 2.5 and luma[y, x] < 195):
                             protected_sword[y, x] = True
         protected_cloth = cloth & ~protected_sword
+        Image.fromarray((protected_sword * 255).astype(np.uint8)).save(
+            OUT / f"{name}-sword-protection.png")
         Image.fromarray((protected_cloth * 255).astype(np.uint8)).save(
             OUT / f"{name}-cloth-protected.png")
         for selected, colour, panels in ((sword, (255, 0, 190), sword_panels),

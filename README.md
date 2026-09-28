@@ -19,11 +19,13 @@ flags retain their stock colours.
 The installed game's `GameData.Instance.currentMapName` is the source for the map
 name; live unit ownership comes from `GameUnit.r_ControllableForPlayerId`. Both
 are available in the game's managed/runtime APIs. The eventual hook should call
-the native `SpriteMapping.SetBodySprite` first, then change only the material's
-`_TeamMask` for an eligible live Swordsman (GM 42) or Knight (GM 44). Native draw
-state, including remapped owner colour, foot cutaway, and transparency, stays
-intact. Renderers are pooled, so the hook must re-evaluate ownership on every
-draw and remove bindings on unit removal. It should skip sprites replaced by
+the native `SpriteMapping.SetBodySprite` first, then change the material's
+`_TeamMask` for an eligible live Swordsman (GM 42) or Knight (GM 44). A white
+Swordsman shield cross also needs an alternate source sprite or overlay: its
+stock source pixels are gray, so swapping the team mask alone leaves it gray.
+Native draw state, including remapped owner colour, foot cutaway, and
+transparency, stays intact. Renderers are pooled, so the hook must re-evaluate
+ownership on every draw and remove bindings on unit removal. It should skip sprites replaced by
 another mod. This is an implementation contract, **not an installed plugin**.
 
 ## Current art proof
@@ -107,6 +109,14 @@ direction; its enlarged before/after review is
 horse ear remains unresolved; the previous pixel-by-pixel correction was
 rejected. Other facings and actions still need model-assisted proposals and
 review.
+
+The newer Swordsman red preview also tracks the shield face, changes it to the
+owner colour, and uses the stock shield-cross pixels as a white cross. It clears
+team tint from both the added cloth mask and the stock sword-mask pixels in the
+crossing poses. See `out/sam2-swordsman-red-preview/red-walk-all-frames.png` and
+the enlarged `red-shield-sword-detail.png`. The preview stores separate team
+masks and source variants as PNGs. The shield-cross source brightening is a
+preview requirement, not yet a runtime mod implementation.
 
 Extract the walking frames from your local game, then regenerate the preview:
 
