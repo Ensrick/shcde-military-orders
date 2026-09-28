@@ -82,20 +82,20 @@ def main() -> None:
             luma = rgb.mean(axis=2)
             dilated = np.asarray(sword_image.filter(ImageFilter.MaxFilter(3))) >= 128
             protected_sword = sword | (dilated & (luma < 190))
-            if frame_index in (8, 9, 10):
+            if frame_index in (5, 8, 9, 10):
                 yy, xx = np.nonzero(sword)
                 last_row = int(yy.max())
-                rows = np.arange(last_row - 8, last_row + 1)
-                centers = np.array([xx[yy == row].mean() for row in rows])
-                slope, intercept = np.polyfit(rows, centers, 1)
-                # Stop at the waist. Extending through the skirt removes
-                # shaded cloth pixels that merely align with the blade.
-                for y in range(last_row + 1, min(47, sprite.height)):
-                    center = slope * y + intercept
-                    for x in range(max(0, int(np.floor(center - 1.5))),
-                                   min(sprite.width, int(np.ceil(center + 1.5)) + 1)):
+                center_at_last_row = float(xx[yy == last_row].mean())
+                # The model stops at the middle of the blade. Continue its
+                # straight lower edge through the waist and top of the skirt.
+                # This angle was checked against the source pixels in all
+                # four crossing poses; the shallow upper-blade fit missed it.
+                for y in range(last_row + 1, min(56, sprite.height)):
+                    center = center_at_last_row - 0.8 * (y - last_row)
+                    for x in range(max(0, int(np.floor(center - 3))),
+                                   min(sprite.width, int(np.ceil(center + 3)) + 1)):
                         distance = abs(x - center)
-                        if distance <= 0.5 or (distance <= 1.5 and luma[y, x] < 170):
+                        if distance <= 1.25 or (distance <= 2.5 and luma[y, x] < 195):
                             protected_sword[y, x] = True
         protected_cloth = cloth & ~protected_sword
         Image.fromarray((protected_cloth * 255).astype(np.uint8)).save(
